@@ -1,0 +1,1499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The number before the softmax</title>
+<meta name="claude:search" content="A deep technical blog post on scaling logits before the softmax in a contrastive model, told as a story from no scaling to a learnable, log-parameterized, clamped temperature. Readers drag a scale slider to watch a softmax sharpen, step through an animation of log-space updates, and read charts from real training runs on BANKING77. Also known as temperature scaling, logit scale, CLIP temperature, InfoNCE.">
+<style>
+:root{color-scheme:light;
+--bg:light-dark(#ffffff,#16181d);--ink:light-dark(#222222,#e4e6eb);--mute:light-dark(#666666,#9aa0ab);--soft:light-dark(#8a8f98,#7c828d);
+--sky:light-dark(#dbe8f8,#26334a);--skyink:light-dark(#222222,#e4e6eb);--panel:light-dark(#f7f8fb,#1e2127);
+--rule:light-dark(#ececf0,#2c3039);--acc:light-dark(#ee8e3b,#f0a15e);--acc2:light-dark(#b9611a,#f3b67a);--link:light-dark(#4183c4,#7db1e8);
+--s1:light-dark(#5b8fd6,#7aa7e6);--s2:light-dark(#ee8e3b,#f0a15e);--s3:light-dark(#4fae6c,#6cc487);--s4:light-dark(#8a7fd6,#a69ce6);
+--pb:light-dark(#dbe8f8,#26334a);--pp:light-dark(#e4e1fa,#2d2a4a);--pg:light-dark(#dff3e2,#1f3a29);--py:light-dark(#fbf0c9,#3a3420);--po:light-dark(#fde3c8,#4a3320);
+--code:light-dark(#f6f8fa,#1b1e25);--cardbg:light-dark(#fafbfd,#1a1d23);
+--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;--sans:"Helvetica Neue",Helvetica,Arial,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 'Helvetica Neue',Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.prose{max-width:720px}
+h1,h2,h3{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;line-height:1.08;margin:0 0 .5em}
+h1{font-size:clamp(34px,5.2vw,56px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:clamp(24px,2.5vw,30px);font-weight:600;line-height:1.2;margin-top:.2em}
+h3{font-size:21px;font-weight:600;margin-top:1.6em}
+p{margin:0 0 1em}
+a{color:var(--s1)}
+.kick{font:500 15px Helvetica,Arial,sans-serif;color:var(--mute);margin-bottom:.6em}
+.hero{background:var(--bg);color:var(--ink)}
+.think{background:var(--panel);border-radius:12px;padding:16px 20px;margin:1.4em 0}
+.think h3{margin:0 0 .4em;font-size:18px}
+.think p:last-child,.think details p:last-child{margin-bottom:0}
+.think summary{cursor:pointer;font-weight:600;color:var(--acc2);padding:4px 0}
+.think details[open] summary{margin-bottom:.6em}
+.hero.band{padding-bottom:12px}
+.hero+section.band{padding-top:28px}
+.byline{display:flex;gap:18px;align-items:flex-start}
+.byline>div:nth-child(2){align-self:center}
+.avatar{flex:none;width:72px;height:72px;object-fit:cover;display:block;border-radius:12px;background:var(--panel);border:1px solid var(--rule);display:grid;place-items:center;font:600 32px Helvetica,Arial,sans-serif;color:var(--mute)}
+.byline p{margin:0}
+.who{font:500 30px/1.15 Helvetica,Arial,sans-serif}
+.tag,.follow{color:var(--mute);font-size:16px}
+.hrule{border:0;border-top:1px solid var(--rule);margin:26px 0 48px}
+.hero h1{max-width:none;font-size:clamp(28px,3vw,38px);font-weight:500;line-height:1.2;letter-spacing:0;margin:8px 0 22px}
+.jump{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px}
+.jump b{display:block;font:600 30px/1.1 Helvetica,Arial,sans-serif}
+.jump span{font-size:14px;color:var(--mute)}
+.jump .hot b{color:var(--acc2)}
+.jump .arrow{font:500 24px Helvetica,Arial,sans-serif;color:var(--mute)}
+.sub{margin:14px 0 0;color:var(--mute);font-size:16px}
+.hero .kick{color:inherit;opacity:.8}
+.hgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,56px);align-items:start}
+.lede{font-size:19px;max-width:560px}
+.figs{display:flex;flex-wrap:wrap;gap:28px;margin-top:22px}
+.fig b{display:block;font:600 clamp(34px,4vw,46px)/1 Helvetica,Arial,sans-serif;}
+.fig span{font-size:14px;opacity:.85}
+.fig.hot b{color:var(--code)}
+.card{background:var(--bg);color:var(--ink);border-radius:14px;padding:clamp(16px,2.4vw,26px);box-shadow:0 10px 30px rgb(0 0 0/.12)}
+.msg{font:500 15px Helvetica,Arial,sans-serif;color:var(--mute);margin-bottom:4px}
+.q{font:600 19px Helvetica,Arial,sans-serif;margin-bottom:14px}
+.row{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr) 4.2em;gap:10px;align-items:center;font-size:14px;margin:5px 0}
+.row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .tr{display:block;height:16px;background:var(--panel);border-radius:4px;overflow:hidden}
+.row .br{display:block;height:100%;background:var(--s1);border-radius:0 4px 4px 0;transition:width .25s}
+.row.ok .br{background:var(--acc)}
+.row.ok .nm{font-weight:600}
+.row .pv{text-align:right;font-variant-numeric:tabular-nums}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.ctl label{font-size:14px;color:var(--mute)}
+input[type=range]{flex:1 1 200px;accent-color:var(--acc);height:44px}
+button{font:500 15px Helvetica,Arial,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.read{display:flex;flex-wrap:wrap;gap:18px;margin-top:12px;font-size:14px;color:var(--mute)}
+.read b{font:600 22px Helvetica,Arial,sans-serif;color:var(--ink);display:block}
+nav.scroll{display:flex;gap:6px 18px;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--rule);font-size:14px;background:var(--bg)}
+nav.scroll a{flex:none;color:var(--mute);text-decoration:none;padding:8px 0}
+nav.scroll a:hover{color:var(--ink)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.wrap:not(.side)>.prose,.ex>.prose,.ex>p.prose,.ex>div>.prose{max-width:none}
+section.band+section.band{border-top:1px solid var(--rule)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start}
+.side{display:grid;grid-template-columns:minmax(0,720px) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start}
+.chart{width:100%;position:relative}
+.chart svg{display:block;width:100%;overflow:visible}
+.ct{font:600 16px Helvetica,Arial,sans-serif;margin:0 0 2px}
+.cs{font-size:14px;color:var(--mute);margin:0 0 8px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:6px 9px;border-radius:8px;white-space:nowrap;opacity:0;transition:opacity .1s;z-index:3}
+.ax text{fill:var(--mute);font:13px Helvetica,Arial,sans-serif}
+.ax line,.ax path{stroke:var(--rule)}
+.eq{font:500 17px ui-monospace,Menlo,Consolas,monospace;background:var(--panel);border-radius:10px;padding:14px 18px;margin:0 0 1em;overflow-x:auto;white-space:nowrap}
+.pipe{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 18px;font-size:14px}
+.pipe span{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:6px 10px}
+.pipe span.k{background:var(--acc);border-color:var(--acc);color:#10223a;font-weight:600}
+.pipe i{font-style:normal;color:var(--mute)}
+pre{background:var(--code);color:#dbe7f3;border-radius:12px;padding:16px 18px;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;margin:0}
+.codebox{position:relative;margin:0 0 1.2em}
+.codebox button{position:absolute;top:8px;right:8px;min-height:36px;font-size:13px;background:#1d3350;color:#dbe7f3;border-color:#2c4766}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;overflow-wrap:anywhere}
+p code,li code{background:var(--panel);padding:1px 5px;border-radius:4px}
+.bars{margin:10px 0 0}
+.bar{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 5.4em;gap:12px;align-items:center;margin:9px 0;font-size:15px}
+.bar .tr{display:block;height:22px;background:var(--panel);border-radius:4px;position:relative}
+.bar .br{display:block;height:100%;background:var(--s1);border-radius:0 4px 4px 0}
+.bar.hot .br{background:var(--acc)}
+.bar .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.bar small{display:block;color:var(--mute);font-size:13px;font-weight:400}
+.note{font-size:14px;color:var(--mute)}
+.call{border-left:4px solid var(--acc);padding:4px 0 4px 16px;margin:1.2em 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule)}
+th{font-weight:600;color:var(--mute);font-size:14px}
+.anim{background:var(--panel);border-radius:14px;padding:16px}
+.anim svg{display:block;width:100%}
+.anim text{font:13px Helvetica,Arial,sans-serif;fill:var(--mute)}
+.anim .big{font:600 15px Helvetica,Arial,sans-serif;fill:var(--ink)}
+footer{color:var(--mute);font-size:14px}
+ul{padding-left:1.2em}li{margin:.3em 0}
+.pick{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.2fr);gap:12px;align-items:center;margin:10px 0 22px;padding:18px;background:var(--panel);border-radius:14px}
+.bubble{background:var(--s1);color:#fff;border-radius:16px 16px 16px 4px;padding:12px 14px;font-weight:500;font-size:15px;line-height:1.4}
+.pkmid{display:flex;align-items:center;gap:8px}
+.pkarrow{color:var(--mute);font-size:20px}
+.pkbox{background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 12px;font:600 17px Helvetica,Arial,sans-serif;text-align:center;line-height:1.2}
+.pkbox small{display:block;font:400 12px Helvetica,Arial,sans-serif;opacity:.8}
+.pkint{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-size:12.5px;line-height:1.2;padding:4px 7px;border-radius:6px;background:var(--bg);border:1px solid var(--rule);color:var(--mute)}
+.chip.win{background:var(--acc);border-color:var(--acc);color:#10223a;font-weight:600}
+.chip.more{border-style:dashed}
+.fh{margin-top:40px}
+.flow{display:grid;gap:10px;margin-top:10px}
+.st{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start;padding:14px 0;border-top:1px solid var(--rule)}
+.st.one{grid-template-columns:minmax(0,11em) minmax(0,2fr)}
+.st h4{margin:0;font:600 16px Helvetica,Arial,sans-serif}
+.st h4 small{display:block;font:400 13px Helvetica,Arial,sans-serif;color:var(--mute);margin-top:2px}
+.st.hot h4{color:var(--acc2)}
+.lane{background:var(--panel);border-radius:10px;padding:10px 12px;font-size:14px}
+.lane .lt{font-size:12.5px;color:var(--mute);margin-bottom:6px}
+.toks{display:flex;flex-wrap:wrap;gap:4px}
+.tk{display:inline-flex;flex-direction:column;align-items:center;background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:3px 6px;font:13px ui-monospace,Menlo,Consolas,monospace;white-space:pre}
+.tk i{font-style:normal;font-size:11.5px;color:var(--mute)}
+.vec{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.vec b{font-weight:500;color:var(--acc2)}
+.mat{display:grid;gap:2px;margin:4px 0 6px;max-width:260px}
+.mat span{height:9px;border-radius:2px}
+.nn{display:block;width:100%;max-width:300px;height:auto}
+.sc{display:grid;grid-template-columns:minmax(0,1fr) 4.6em 4.6em minmax(60px,140px) 4.4em;gap:4px 10px;align-items:center;font-size:13.5px}
+.sc .h{color:var(--mute);font-size:12.5px}
+.sc .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc .n.win{font-weight:600}
+.sc .num{text-align:right;font-variant-numeric:tabular-nums;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.sc .pb{height:12px;background:var(--bg);border-radius:3px;overflow:hidden}
+.sc .pb span{display:block;height:100%;background:var(--s1)}
+.sc .pb span.win{background:var(--acc)}
+.bt{border-collapse:separate;border-spacing:3px;font-size:13.5px;min-width:720px}
+.bt th{font-weight:500;font-size:12.5px;color:var(--mute);vertical-align:bottom;text-align:center;padding:4px;border:0;max-width:9em}
+.bt th.rh{text-align:left;max-width:16em;color:var(--ink);font-size:13.5px}
+.bt td{text-align:center;padding:8px 6px;border:0;border-radius:6px;background:var(--panel);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.bt td.dg{outline:2px solid var(--acc);background:light-dark(#ffe6d2,#3a2414);font-weight:600}
+.bt td.mk{background:repeating-linear-gradient(45deg,var(--panel),var(--panel) 5px,var(--rule) 5px,var(--rule) 7px);color:var(--mute)}
+.bt td.out{background:transparent;font-weight:600}
+.bt tr.foot td{background:transparent;color:var(--mute)}
+@media(max-width:860px){.pick{grid-template-columns:minmax(0,1fr)}.pkmid{justify-content:center}.pkarrow{transform:rotate(90deg)}.st,.st.one{grid-template-columns:minmax(0,1fr)}.sc{grid-template-columns:minmax(0,1fr) 4em 4em 4.2em}.sc .pb,.sc .ph{display:none}}
+.ex{margin-top:34px;padding-top:24px;border-top:1px solid var(--rule)}
+.ex.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(18px,3vw,44px);align-items:start}
+.eh{margin-top:0}
+.fig2{background:var(--panel);border-radius:14px;padding:14px}
+.fig2 svg{display:block;width:100%;height:auto}
+.fig2 text{font:13px Helvetica,Arial,sans-serif;fill:var(--mute)}
+.cos3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cos3 div{text-align:center;font-size:13px;color:var(--mute)}
+.cos3 b{display:block;font:600 20px Helvetica,Arial,sans-serif;color:var(--ink)}
+.rowcharts{display:grid;gap:18px;margin-top:14px}
+.bc{position:relative;height:150px;display:flex;gap:1px;background:var(--panel);border-radius:8px;padding:6px 6px 0}
+.bc .col{flex:1;position:relative;height:100%}
+.bc .col span{position:absolute;left:0;right:0;background:var(--s1);border-radius:2px;transition:top .45s,height .45s}
+.bc .col.win span{background:var(--acc)}
+.bc .zero{position:absolute;left:0;right:0;border-top:1px solid var(--mute);opacity:.5}
+.bc .lab{position:absolute;font-size:12px;color:var(--mute);right:8px;pointer-events:none}
+.bc .tag{position:absolute;font-size:12.5px;font-weight:600;color:var(--acc2);white-space:nowrap;pointer-events:none;transition:top .45s}
+.sbtns button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:860px){.ex.two{grid-template-columns:minmax(0,1fr)}.bc{height:120px}}
+.down{font-size:13px;color:var(--acc2);margin:6px 0;font-weight:500}
+.matT{display:grid;gap:3px;margin:6px 0}
+.mrow{display:grid;grid-template-columns:7.5em minmax(0,260px) auto;align-items:center;gap:8px}
+.ml{font:12.5px ui-monospace,Menlo,Consolas,monospace;text-align:right;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mc{display:grid;grid-template-columns:repeat(24,1fr);gap:2px}
+.mc span{height:9px;border-radius:2px}
+.mrow.keep .ml{color:var(--acc2);font-weight:600}
+.mk{font:600 12.5px Helvetica,Arial,sans-serif;color:var(--acc2);white-space:nowrap}
+.nn2{display:block;width:100%;max-width:440px;height:auto;margin:4px 0}
+.smx{display:grid;grid-template-columns:minmax(0,14em) repeat(3,minmax(0,1fr));gap:8px 16px;align-items:center;min-width:640px;font-size:13.5px}
+.smh{font-size:12.5px;color:var(--mute);border-bottom:1px solid var(--rule);padding-bottom:4px}
+.smn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.smn.win{font-weight:600}
+.smn.dim,.smc.dim{color:var(--mute)}
+.smn.tot{font-weight:600;border-top:1px solid var(--rule);padding-top:6px}
+.smc{display:flex;align-items:center;gap:8px}
+.smc.tot{border-top:1px solid var(--rule);padding-top:6px;min-height:1.8em}
+.smt{flex:1;height:12px;background:var(--bg);border-radius:3px;overflow:hidden}
+.smt span{display:block;height:100%;background:var(--s1)}
+.smc.win .smt span{background:var(--acc)}
+.smc b{min-width:4.8em;text-align:right;font:500 13px ui-monospace,Menlo,Consolas,monospace}
+.bbar{display:flex;height:34px;border-radius:8px;overflow:hidden;background:var(--bg);margin:6px 0 12px}
+.bs{display:block;height:100%}
+.bs.c{background:var(--acc)}.bs.r{background:var(--s1)}.bs.o{background:var(--rule)}
+.bl{display:flex;gap:10px;align-items:baseline;font-size:14px;margin:4px 0}
+.dot{flex:none;width:12px;height:12px;border-radius:3px;display:inline-block;transform:translateY(1px)}
+.dot.c{background:var(--acc)}.dot.r{background:var(--s1)}.dot.o{background:var(--rule)}
+.lossline{margin-top:12px;padding:10px 14px;background:var(--bg);border-radius:8px;font:500 15px ui-monospace,Menlo,Consolas,monospace}
+ul.nums{padding-left:1.1em}ul.nums li{margin:.7em 0}
+.hbadge{display:inline-block;font:600 12.5px Helvetica,Arial,sans-serif;padding:2px 9px;border-radius:999px;color:#fff;background:var(--s1)}
+.hbadge.i{background:var(--s3);color:#10223a}
+.arrs{display:grid;gap:8px;margin:12px 0}
+.arow{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:12px;align-items:center;background:var(--panel);border-radius:10px;padding:10px 12px}
+.ah{font:600 15px Helvetica,Arial,sans-serif}
+.ah small{display:block;font:400 12.5px Helvetica,Arial,sans-serif;color:var(--mute);margin-top:2px}
+.ar{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.ar span{font:13px ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:4px 8px}
+.ar span.win{background:var(--acc);border-color:var(--acc);color:#10223a;font-weight:600}
+.ar span.dots{border:0;background:none;color:var(--mute);font-family:Helvetica,Arial,sans-serif}
+.two2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:12px 0}
+.wcard{background:var(--panel);border-radius:10px;padding:12px}
+.wcard b{display:block;font:600 16px Helvetica,Arial,sans-serif;margin:2px 0 4px}
+.cmp{display:grid;gap:4px}
+#push{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+#push .note{grid-column:1/-1}
+@media(max-width:860px){.arow{grid-template-columns:minmax(0,1fr)}#push,.two2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){.hgrid,.two,.side{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 3.8em}.bar{grid-template-columns:minmax(0,9em) minmax(0,1fr) 4.6em}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+
+/* ---- calm theme, copied from the guardrail post: one narrow column, Helvetica, pastel figures ---- */
+body{font:18px/1.62 var(--sans);-webkit-font-smoothing:antialiased}
+.band{padding-block:0;padding-inline:max(18px,calc((100vw - 840px)/2))}
+.wrap{max-width:none}
+.prose{max-width:none}
+section.band{margin:0 0 3.2rem}
+section.band+section.band{border-top:0}
+.hero.band{padding-top:6px;padding-bottom:0}
+.hero+section.band{padding-top:0}
+h1,h2,h3{font-family:var(--sans);color:var(--ink);font-weight:700;letter-spacing:0}
+h1{font-size:32px;line-height:1.3}
+h2{font-size:25px;line-height:1.35;font-weight:700;margin-top:.15em}
+h3{font-size:20px;line-height:1.4;font-weight:700;margin-top:1.5em}
+.hero h1{font-size:32px;font-weight:700;line-height:1.3;margin:6px 0 22px}
+a{color:var(--link)}a:hover{text-decoration:underline}
+a{text-decoration:none}
+/* masthead */
+.byline{align-items:center;gap:16px;padding:22px 0 0}
+.avatar{width:70px;height:70px;border-radius:10px;border:0}
+.who{font:300 28px/1.15 var(--sans);letter-spacing:1px;color:var(--ink)}
+.tag,.follow{color:var(--mute);font-size:15.5px;line-height:1.45}
+.hrule{margin:22px 0 34px}
+.jump{justify-content:center;gap:10px 30px;margin:6px 0 10px;padding:18px 20px;background:var(--cardbg);border:1px solid var(--rule);border-radius:14px;text-align:center}
+.jump b{font:700 30px/1.15 var(--sans);color:var(--ink)}
+.jump .hot b{color:var(--acc2)}
+.jump .arrow{font:400 26px var(--sans);color:var(--soft)}
+.sub{color:var(--mute);font-size:17px;line-height:1.5}
+/* layout inside the narrow column */
+.side,.hgrid{grid-template-columns:minmax(0,1fr)}
+.fh{margin-top:30px}
+/* figures: soft cards, small grey captions */
+.anim,.pick,.card{background:var(--cardbg);border:1px solid var(--rule);border-radius:14px;box-shadow:none}
+.pick{padding:20px;margin:26px 0 8px}
+.bubble{background:var(--pb);color:var(--ink);font-weight:600;border-radius:18px 18px 18px 4px}
+.pkbox{background:var(--pp);color:var(--ink);font-weight:700}
+.chip{background:var(--bg);border:1px solid var(--rule);color:var(--mute)}
+.chip.win{background:var(--po);border-color:var(--acc);color:var(--ink);font-weight:700}
+.pipe span.k{background:var(--po);border-color:var(--acc);color:var(--ink)}
+.chart svg text,.ax text{fill:var(--mute)}
+.ct{font:700 16px var(--sans)}
+.cs,.note{color:var(--mute)}
+figcaption,.cap{color:var(--mute);font-size:15px;line-height:1.5}
+.lane{background:var(--panel)}
+.tk{background:var(--bg)}
+.row .tr,.bar .tr{background:var(--panel)}
+.row .br,.bar .br,.sc .pb span{background:var(--s1)}
+.row.ok .br,.bar.hot .br,.sc .pb span.win{background:var(--acc)}
+/* pause-and-think boxes and callouts */
+.think{background:light-dark(#fffaf0,#262219);border:1px solid light-dark(#f2e7c8,#4a4126);border-radius:12px;padding:16px 22px}
+.think summary,details summary{color:var(--acc2);font-weight:700}
+.call{border-left:3px solid light-dark(#f2c27e,#a8762f);padding:2px 0 2px 18px}
+details{border-radius:12px}
+/* code */
+pre{background:var(--code);color:light-dark(#24292f,#d7dbe2);border:1px solid var(--rule);border-radius:10px;padding:15px 18px}
+.codebox button{background:var(--bg);color:var(--mute);border:1px solid var(--rule);border-radius:7px}
+.codebox button:hover{background:var(--panel)}
+code{font-family:var(--mono)}
+p code,li code{background:var(--panel);border-radius:5px;padding:1px 6px}
+.eq{font:500 16px var(--mono);background:var(--panel)}
+/* controls */
+button{font:500 15px var(--sans)}
+.ctl button{border-radius:999px;background:var(--bg);color:var(--ink);border:1px solid var(--rule);min-height:38px;padding:0 15px}
+.ctl button:hover{background:var(--panel)}
+button.on{background:var(--pg);border-color:light-dark(#9fd2ae,#3f7a54);color:light-dark(#1d5330,#a9e0bb);font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid light-dark(#f2c27e,#a8762f)}
+input[type=range]{accent-color:var(--acc)}
+/* tables */
+th{font-weight:700;color:var(--mute)}
+th,td{border-bottom:1px solid var(--rule)}
+footer{color:var(--soft)}
+@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
+
+/* Figure 2 diagram in soft pastels, like the guardrail post */
+svg[aria-label^="Diagram: the message and the intent names"] rect[style*="fill:var(--ink)"]{fill:var(--pp)!important}
+svg[aria-label^="Diagram: the message and the intent names"] text[style*="fill:var(--bg)"]{fill:var(--ink)!important}
+svg[aria-label^="Diagram: the message and the intent names"] rect[style*="fill:var(--s1)"]{fill:var(--pb)!important}
+svg[aria-label^="Diagram: the message and the intent names"] rect[style*="fill:var(--s3)"]{fill:var(--pg)!important}
+svg[aria-label^="Diagram: the message and the intent names"] text[style*="fill:#fff"],
+svg[aria-label^="Diagram: the message and the intent names"] text[style*="fill:#10223a"]{fill:var(--ink)!important}
+/* narrow column: let the "we keep this one" tag wrap under the row instead of being clipped */
+.mrow{grid-template-columns:6.5em minmax(0,1fr) auto}
+.mk{white-space:normal;max-width:6.5em;line-height:1.2}
+.jump+.sub{margin-bottom:1.1em}
+
+/* chapter labels and the chapter bar, copied from the guardrail post */
+.chapter{font:400 14px/1.3 var(--sans);letter-spacing:.03em;color:var(--soft);margin:0 0 .15em}
+.navband{padding-block:0}
+nav.scroll{position:static;display:flex;flex-wrap:wrap;gap:4px 18px;overflow:visible;margin:0 0 38px;padding:12px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);background:none;font-size:14.5px}
+nav.scroll a{flex:none;padding:0;color:var(--soft);text-decoration:none}
+nav.scroll a:hover{color:var(--ink);text-decoration:none}
+html{scroll-padding-top:20px;scroll-behavior:smooth}
+.hrule{margin:22px 0 28px}
+.lead{margin:-6px 0 20px;font-size:19px;line-height:1.5}
+details.more{margin:1.4em 0;background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:10px 20px}
+details.more[open] summary{margin-bottom:.8em}
+details.more .ex{border-top:0;margin-top:0;padding-top:0}
+#one,#scale,#loss{margin-top:3.2rem}
+
+.sfloat{position:fixed;left:50%;bottom:16px;transform:translate(-50%,16px);z-index:20;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);background:var(--bg);border:1px solid var(--rule);border-radius:999px;padding:8px 10px 8px 18px;box-shadow:0 8px 28px rgb(0 0 0/.14);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+.sfloat.show{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+.sfloat .sft{display:flex;flex-direction:column;line-height:1.2;margin-right:6px;white-space:nowrap}
+.sfloat .sft b{font-size:16px}
+.sfloat .sft i{font-style:normal;font-size:12px;color:var(--mute)}
+.sfloat button{min-height:34px;padding:0 13px;border-radius:999px;background:var(--bg);color:var(--ink);border:1px solid var(--rule);font:500 14px var(--sans);cursor:pointer}
+.sfloat button:hover{background:var(--panel)}
+@media(max-width:640px){.sfloat .sft i{display:none}.sfloat{padding-left:12px;gap:5px}.sfloat button{padding:0 10px}}
+#cetab tr.cur td{background:var(--po);font-weight:700}
+.follownote{margin:-.4em 0 1em}
+#cmp13{max-width:680px}
+#fig13{max-width:680px;margin-top:26px}
+
+/* chapter list: a sticky bar on narrow screens, a left-hand table of contents on wide ones; the current chapter is highlighted */
+.navband{position:sticky;top:0;z-index:10;background:var(--bg)}
+nav.scroll{flex-wrap:nowrap;overflow-x:auto;margin:0 0 26px;padding:12px 0;gap:4px 20px;scrollbar-width:none}
+nav.scroll::-webkit-scrollbar{display:none}
+nav.scroll a{white-space:nowrap;padding:2px 0;border-bottom:2px solid transparent}
+nav.scroll a.on{color:var(--ink);font-weight:700;border-bottom-color:var(--acc)}
+html{scroll-padding-top:64px}
+@media(min-width:1280px){
+  html{scroll-padding-top:20px}
+  .navband{position:static;height:0;background:none}
+  nav.scroll{position:fixed;left:calc(50vw - 624px);top:120px;width:184px;display:block;margin:0;padding:0;border:0;overflow:visible;background:none}
+  nav.scroll::before{content:"Chapters";display:block;font:700 12px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--soft);margin:0 0 10px 12px}
+  nav.scroll a{display:block;white-space:normal;padding:6px 0 6px 12px;margin:0;border-bottom:0;border-left:2px solid var(--rule);font-size:14px;line-height:1.3}
+  nav.scroll a.on{border-left-color:var(--acc);border-bottom-color:transparent}
+  #setup{margin-top:2.6rem}
+}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+<div class="wrap">
+<div class="byline">
+<img class="avatar" src="data:image/jpeg;base64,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" alt="Abhishek" width="72" height="72">
+<div>
+<p class="who">Abhishek</p>
+<p class="tag">Learning machine learning by building it, one experiment at a time.</p>
+<p class="follow">Follow me on <a href="https://x.com/joyabhii" id="tw" target="_blank" rel="noopener">Twitter</a>, <a href="https://www.linkedin.com/in/-abhisheksen/" id="li" target="_blank" rel="noopener">LinkedIn</a></p>
+</div>
+</div>
+<hr class="hrule">
+<h1>The number before the softmax decided whether my model learned</h1>
+<p class="sub lead">A beginner's adventure in chasing one tiny number: four attempts to set it, a dead end or two, and a false victory on the way.</p>
+<div class="jump">
+<div><b>51.0%</b><span>test accuracy, s = 1</span></div>
+<div class="arrow" aria-hidden="true">→</div>
+<div class="hot"><b>82.8%</b><span>test accuracy, s = 10</span></div>
+</div>
+<p class="sub">Same encoder, same heads, same data. Only one number changed: the scale <b>s</b>, a multiplier applied to the similarity scores just before the softmax.</p>
+</div>
+</header>
+<div class="band navband"><nav class="scroll" aria-label="Chapters">
+<a href="#setup">The scene</a><a href="#one">One message</a><a href="#scale">The scale s</a><a href="#loss">The loss</a><a href="#quiet">Why it can't shout</a><a href="#constant">A constant</a><a href="#learn">Learning it</a><a href="#turn">The midpoint</a><a href="#log">Log s</a><a href="#false">False victory</a><a href="#recipe">The recipe</a><a href="#repro">Reproduce</a>
+</nav></div>
+
+
+
+<section class="band" id="setup">
+<div class="wrap">
+<div class="prose">
+<p class="chapter">Chapter 1 · The scene</p>
+<h2>A model that picks instead of writes</h2>
+<p>I'm rebuilding a small <b>System 1 model</b>. It doesn't generate text. You give it a situation, here a banking customer's message, and a set of possible actions, here the 77 intents of BANKING77, and it returns a probability for each action. It reads the message once and never writes an answer word by word, so it is much faster and far cheaper to run than an LLM.</p>
+<p>I'm taking inspiration from the Contrastive Language Model (CLM) project: <a href="https://github.com/Contrastive-LM/CLM" target="_blank" rel="noopener">github.com/Contrastive-LM/CLM</a>.</p>
+<p><b>The data.</b> BANKING77 (from PolyAI) is a public set of questions that customers asked an online bank, in English. Each message is labelled with exactly one of 77 intents, the thing the customer wants: <code>card_arrival</code>, <code>exchange_charge</code>, <code>pin_blocked</code> and so on. The messages are short: the median is 10 words and the longest is 79. There are 10,003 training messages (between 35 and 187 per intent, so it is a little uneven) and 3,080 test messages (exactly 40 per intent). I keep 2,000 of the training messages aside as a validation set, which leaves 8,003 to train on. Four real training rows:</p>
+<div class="scroll" style="margin-bottom:28px"><table class="mini">
+<thead><tr><th>Message</th><th>Intent (the label)</th></tr></thead>
+<tbody>
+<tr><td>I am still waiting on my card?</td><td><code>card_arrival</code></td></tr>
+<tr><td>Why is the exchange rate different from what I expected?</td><td><code>card_payment_wrong_exchange_rate</code></td></tr>
+<tr><td>How can I sign up for a virtual card?</td><td><code>getting_virtual_card</code></td></tr>
+<tr><td>Please tell me how to change my pin.</td><td><code>change_pin</code></td></tr>
+</tbody></table></div>
+<p class="ct">Figure 1. One message in, one of 77 intents out</p>
+<p class="cs">A real test message on the left. The model scores all 77 intents and picks the highest; 12 are shown, the winner in orange.</p>
+<figure class="pick" aria-label="A message goes into the model, which picks one of 77 intents">
+<div class="bubble" id="pkmsg"></div>
+<div class="pkmid"><span class="pkarrow">→</span><span class="pkbox">CLM<small>scores every intent</small></span><span class="pkarrow">→</span></div>
+<div class="pkint" id="pkint"></div>
+</figure>
+<div class="think">
+<h3>Why is it called a "System 1" model?</h3>
+<p><b>Hint:</b> think of recognising a friend's face, or answering 2 + 2. Did you work it out step by step, or did the answer just arrive? Now try 17 × 24. What changed?</p>
+<details>
+<summary>Show the answer</summary>
+<p>"System 1" and "System 2" are Daniel Kahneman's names for two ways of thinking, from <i>Thinking, Fast and Slow</i>. <b>System 1</b> is fast, automatic and intuitive: you see the situation and the answer arrives. <b>System 2</b> is slow, deliberate, step-by-step reasoning, like working out 17 × 24.</p>
+<p>An LLM that writes out its reasoning token by token behaves like System 2. This model behaves like System 1: one look at the situation, one forward pass, a score for every option, and no reasoning written down. The trade-off is the same as for people: quick and cheap, but it can't think a new problem through.</p>
+</details>
+</div>
+<p>The design is a bi-encoder. Messages and actions are encoded separately, so action vectors can be cached and a new message costs one forward pass.</p>
+<div class="fig2">
+<p class="ct">Figure 2. Two towers: one shared encoder, two separate heads</p>
+<p class="cs">The message and every intent name go through the same frozen Qwen. Each then goes through its own projection head: same shape, different weights. The two 256-number outputs are compared with a cosine.</p>
+<svg viewBox="0 0 1000 430" role="img" aria-label="Diagram: the message and the intent names pass through one shared frozen Qwen, then through two separate projection heads, then meet at a cosine similarity">
+<defs><marker id="ttah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10z" style="fill:var(--mute)"/></marker></defs>
+<text x="250" y="20" text-anchor="middle" style="fill:var(--mute);font:500 13px Helvetica,Arial,sans-serif">message</text>
+<text x="750" y="20" text-anchor="middle" style="fill:var(--mute);font:500 13px Helvetica,Arial,sans-serif">each of the 77 intent names</text>
+<rect x="60" y="28" width="380" height="50" rx="12" style="fill:var(--s1)"/>
+<text x="250" y="58" text-anchor="middle" style="fill:#fff;font:500 15px Helvetica,Arial,sans-serif">The exchange rate seems off on this transaction</text>
+<rect x="560" y="28" width="380" height="50" rx="12" style="fill:var(--bg);stroke:var(--rule);stroke-width:1.5"/>
+<text x="750" y="58" text-anchor="middle" style="fill:var(--ink);font:500 14px ui-monospace,Menlo,Consolas,monospace">card_payment_wrong_exchange_rate</text>
+<line x1="250" y1="80" x2="250" y2="110" style="stroke:var(--mute);stroke-width:1.8" marker-end="url(#ttah)"/>
+<line x1="750" y1="80" x2="750" y2="110" style="stroke:var(--mute);stroke-width:1.8" marker-end="url(#ttah)"/>
+<rect x="60" y="112" width="880" height="64" rx="12" style="fill:var(--ink)"/>
+<text x="500" y="138" text-anchor="middle" style="fill:var(--bg);font:600 17px Helvetica,Arial,sans-serif">Qwen3-0.6B · frozen · one set of weights reads both</text>
+<text x="500" y="160" text-anchor="middle" style="fill:var(--bg);font:400 13.5px Helvetica,Arial,sans-serif;opacity:.85">one vector per token, and we keep only the last token's vector</text>
+<line x1="250" y1="178" x2="250" y2="212" style="stroke:var(--mute);stroke-width:1.8" marker-end="url(#ttah)"/>
+<line x1="750" y1="178" x2="750" y2="212" style="stroke:var(--mute);stroke-width:1.8" marker-end="url(#ttah)"/>
+<text x="264" y="200" style="fill:var(--mute);font:13px Helvetica,Arial,sans-serif">1,024 numbers</text>
+<text x="764" y="200" style="fill:var(--mute);font:13px Helvetica,Arial,sans-serif">1,024 numbers</text>
+<rect x="60" y="214" width="380" height="86" rx="12" style="fill:var(--s1)"/>
+<text x="250" y="244" text-anchor="middle" style="fill:#fff;font:600 17px Helvetica,Arial,sans-serif">message head</text>
+<text x="250" y="266" text-anchor="middle" style="fill:#fff;font:500 14px ui-monospace,Menlo,Consolas,monospace">1024 → 512 → 256</text>
+<text x="250" y="286" text-anchor="middle" style="fill:#fff;font:400 13px Helvetica,Arial,sans-serif;opacity:.9">its own weights</text>
+<rect x="560" y="214" width="380" height="86" rx="12" style="fill:var(--s3)"/>
+<text x="750" y="244" text-anchor="middle" style="fill:#10223a;font:600 17px Helvetica,Arial,sans-serif">intent head</text>
+<text x="750" y="266" text-anchor="middle" style="fill:#10223a;font:500 14px ui-monospace,Menlo,Consolas,monospace">1024 → 512 → 256</text>
+<text x="750" y="286" text-anchor="middle" style="fill:#10223a;font:400 13px Helvetica,Arial,sans-serif">its own weights</text>
+<text x="500" y="262" text-anchor="middle" style="fill:var(--mute);font:500 30px Helvetica,Arial,sans-serif">≠</text>
+<text x="500" y="284" text-anchor="middle" style="fill:var(--mute);font:500 12px Helvetica,Arial,sans-serif">separate weights</text>
+<line x1="250" y1="302" x2="250" y2="336" style="stroke:var(--mute);stroke-width:1.8" marker-end="url(#ttah)"/>
+<line x1="750" y1="302" x2="750" y2="336" style="stroke:var(--mute);stroke-width:1.8" marker-end="url(#ttah)"/>
+<text x="264" y="324" style="fill:var(--mute);font:13px Helvetica,Arial,sans-serif">256 numbers, normalized to length 1</text>
+<text x="764" y="324" style="fill:var(--mute);font:13px Helvetica,Arial,sans-serif">256 numbers, normalized to length 1</text>
+<line x1="250" y1="340" x2="408" y2="374" style="stroke:var(--mute);stroke-width:1.8" marker-end="url(#ttah)"/>
+<line x1="750" y1="340" x2="592" y2="374" style="stroke:var(--mute);stroke-width:1.8" marker-end="url(#ttah)"/>
+<rect x="320" y="376" width="360" height="42" rx="10" style="fill:var(--bg);stroke:var(--acc);stroke-width:2"/>
+<text x="500" y="402" text-anchor="middle" style="fill:var(--ink);font:600 15px Helvetica,Arial,sans-serif">cosine similarity → one score per intent</text>
+</svg>
+</div>
+</div>
+</div>
+
+<div class="wrap">
+<p class="chapter" id="one">Chapter 2 · Following one message</p>
+<p>Before hunting for the culprit, I wanted to follow one real message through the whole machine, from raw text to a score, so I would know every place a problem could hide. This is that trip.</p>
+<h3 class="eh">First, the tokenizer and Qwen, in code</h3>
+<p>A language model can't read letters. The first two steps in the pipeline turn the text into numbers: a <b>tokenizer</b> cuts it into pieces, and the <b>model</b> turns each piece into a vector. This is the whole thing in code:</p>
+<div class="codebox"><button type="button" class="cp">Copy</button><pre><code>import torch
+from transformers import AutoTokenizer, AutoModel
+
+name = "Qwen/Qwen3-0.6B"
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModel.from_pretrained(name)      # frozen: we never train it
+
+text = "The exchange rate seems off on this transaction"
+inputs = tok(text, return_tensors="pt")
+print(inputs["input_ids"])        # tensor([[ 785, 9289, 4379, 4977, 1007, 389, 419, 7745]])
+print(inputs["input_ids"].shape)  # [1, 8]: 1 text, 8 tokens
+
+with torch.no_grad():
+    out = model(**inputs)
+
+h = out.last_hidden_state         # [1, 8, 1024]: one 1,024-number vector per token
+vec = h[0, -1]                    # the LAST token's vector: [1024]</code></pre></div>
+<ol>
+<li><b>The tokenizer</b> splits the text into pieces from a vocabulary of about 150,000 and replaces each piece by its id number. Common words are one piece; rare words are split into several. A piece can carry its leading space: the second piece is " exchange" (id 9289), written <code>·exchange</code> in Figure 3. Our message becomes 8 ids, shape <code>[1, 8]</code>. The <code>attention_mask</code> that comes with them is all ones here; it only matters when texts of different lengths are padded together in a batch.</li>
+<li><b>The model</b> looks up each id, then passes the 8 vectors through 28 layers that let every token read the tokens before it. What comes out is <code>[1, 8, 1024]</code>: 8 tokens, 1,024 numbers each. The vector for <code>·transaction</code> is no longer "the word transaction". It now carries the meaning of the sentence read up to that point.</li>
+<li><b>We keep only the last token.</b> Qwen reads left to right, so each token sees only itself and the tokens before it. The last one is the only token that has seen the whole message, so <code>h[0, -1]</code> is our summary of it: one vector of 1,024 numbers. The other seven are thrown away. Intent names go through exactly the same steps: <code>card_payment_wrong_exchange_rate</code> becomes 5 tokens and we keep the vector of the last one, <code>_rate</code>.</li>
+</ol>
+<p>Figure 3 shows this with the real numbers, and then follows the vector through the rest of the pipeline.</p>
+<h3 class="fh">Figure 3. One message, step by step</h3>
+<p class="cs">Real values from the trained model (head trained at s = 10). Both go through the same frozen Qwen, then each through its own projection head, and they meet at the cosine.</p>
+<div class="flow" id="flow"></div>
+<details class="more">
+<summary>Optional: L2 normalize, keep the direction and drop the length</summary>
+<div class="ex two">
+<div class="prose">
+<p>Every vector is an arrow. Its <b>length</b> (the L2 norm) is the square root of the sum of its squared numbers: ‖h‖ = √(h₁² + h₂² + … + h₂₅₆²). That's what the lengths above are. The message's head output is an arrow 22.43 long, and the intent's is 74.97 long.</p>
+<p>Length mostly reflects things like how many tokens a text had or how loud a few dimensions are, not meaning. So we divide every number by the length: <code>z = h / ‖h‖</code>. For the first number, 0.324 / 22.43 = 0.014. The arrow keeps its direction and shrinks (or stretches) onto the circle of radius 1. After this step, only direction is left to compare.</p>
+</div>
+<div class="fig2">
+<p class="ct">Figure 4. Normalizing keeps the direction and drops the length</p><p class="cs">Two of the 256 dimensions, drawn flat. Dashed arrows: the head outputs at their real lengths (scaled down). Solid arrows: the same directions at length 1, on the dashed unit circle.</p>
+<svg id="l2svg" viewBox="0 0 420 300" role="img" aria-label="Two arrows of different lengths scaled onto the unit circle"></svg>
+<p class="note">Drawn in 2-D with shortened lengths. The real arrows have 256 dimensions.</p>
+</div>
+</div>
+</details>
+
+<div class="ex two">
+<div class="prose">
+<h3 class="eh">Cosine: how much two arrows point the same way</h3>
+<p>Once both arrows have length 1, the <b>dot product</b> is the cosine of the angle between them: multiply the two vectors number by number and add everything up.</p>
+<div class="eq" id="doteq" style="white-space:normal;line-height:1.7"></div>
+<p>The result is 1 when the arrows point the same way, 0 when they are at a right angle (unrelated), and −1 when they point in opposite directions. For our message and its correct intent the cosine is <b>0.660</b>, an angle of about <b>49°</b>.</p>
+</div>
+<div class="fig2">
+<p class="ct">Figure 5. Three angles, three cosines</p><p class="cs">Same direction gives +1, a right angle gives 0, opposite directions give −1.</p>
+<div class="cos3" id="cos3"></div>
+</div>
+</div>
+
+<div class="ex">
+<p class="chapter" id="scale">Chapter 3 · Scores into probabilities</p>
+<h3 class="eh">One more step: multiply by a scale, s</h3>
+<p class="prose">Here is the step my first version skipped, and the one this whole post is about. A cosine is a similarity score between −1 and 1. Before it goes into the softmax, we multiply it by a single number, <b>s</b>, called the <b>scale</b> (papers also call it the logit scale, or the inverse of a temperature). The result is the intent's <b>score</b>:</p>
+<div class="eq">score z = s × cosine</div>
+<p class="prose">At s = 1 the score is just the cosine. At s = 10 the same 0.660 becomes 6.60. The table shows what happens to our message: its correct intent, and the most similar wrong intent (the runner-up, <i>wrong exchange rate for cash withdrawal</i>), at four values of s.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Scale s</th><th>score of the right intent</th><th>score of the runner-up</th><th>gap between them</th></tr></thead>
+<tbody><tr><td>1</td><td>0.66</td><td>0.63</td><td>0.03</td></tr><tr><td>3</td><td>1.98</td><td>1.88</td><td>0.10</td></tr><tr><td>10</td><td>6.60</td><td>6.28</td><td>0.32</td></tr><tr><td>30</td><td>19.79</td><td>18.83</td><td>0.96</td></tr></tbody></table></div>
+<p class="prose" style="margin-top:1em">s is a plain number. We can set it by hand or let the model learn it, and it is the "number before the softmax" in the title of this post. Think of it as a volume knob on the gaps between scores: it never changes which intent scores highest, only how far apart the scores look. The next section shows why that matters, and the rest of the post is about how to choose it.</p>
+</div>
+
+<div class="ex">
+<h3 class="eh">Softmax: turning scores into probabilities</h3>
+<p class="prose">Once every cosine is multiplied by s, each intent has a score z. But a score isn't a probability: scores can be negative, and they don't add up to anything. Softmax fixes this in two moves. <b>First</b>, raise e to the power of each score. Every value becomes positive, and differences get stretched: a score that is 1 higher gets about 2.7 times the weight, and one that is 3 higher gets about 20 times. <b>Second</b>, divide each result by the total of all 77, so the shares add up to exactly 100%. The order never changes: the highest score always gets the highest probability. What changes is how much of the 100% it gets.</p>
+<div class="eq">p<sub>i</sub> = e<sup>z<sub>i</sub></sup> / ( e<sup>z<sub>1</sub></sup> + e<sup>z<sub>2</sub></sup> + … + e<sup>z<sub>77</sub></sup> )</div>
+<div class="fig2">
+<p class="ct">Figure 6. Softmax, step by step, for the five strongest intents</p>
+<p class="cs">One real message at s = 10 (fixed: this figure does not move with the s buttons). Each row is one intent. Column 1: the score z = s × cosine. Column 2: e<sup>z</sup>, which makes every value positive and stretches the gaps. Column 3: that value divided by the total of all 77, which is the probability. Bars are scaled within each column.</p>
+<div class="scroll"><div class="smx" id="smx"></div></div>
+<p id="smnote" style="margin:12px 0 0"></p>
+</div>
+</div>
+
+<div class="ex">
+<h3 class="eh">One message against all 77 intents, at different scales</h3>
+<p class="prose">Now compare the message with all 77 intent vectors and you get 77 cosines, one per intent: the top chart in Figure 7. They sit between −0.44 and +0.66, and the correct intent has the highest. The middle chart multiplies every cosine by s. The gap between the right intent and the runner-up is only 0.03 in cosine, but 0.3 at s = 10, and the order never changes. The bottom chart applies the softmax from Figure 6 to those scores: 77 probabilities that add up to 100%. Press a scale button, or play it from 1 to 30, and watch the bottom chart go from flat (the model is unsure) to peaked (the model is confident).</p>
+<div class="ctl sbtns" id="sbtn"><button type="button" data-s="1">s = 1</button><button type="button" data-s="3">s = 3</button><button type="button" data-s="10">s = 10</button><button type="button" data-s="30">s = 30</button><button type="button" id="splay">Play 1 → 30</button></div>
+<div class="sfloat sbtns" id="sfloat" role="group" aria-label="Scale s: changes Figures 7, 8 and 9 and the loss line"><span class="sft"><b>s = <span id="sfv">10</span></b><i>moves Figures 7, 8, 9 and the loss</i></span><button type="button" data-s="1">1</button><button type="button" data-s="3">3</button><button type="button" data-s="10">10</button><button type="button" data-s="30">30</button><button type="button" id="splay2">Play</button></div>
+<p class="ct">Figure 7. One message against all 77 intents</p><p class="cs">Each bar is one intent, sorted by cosine; orange is the correct one. Top: the 77 cosines. Middle: the same values × s. Bottom: softmax probabilities. Press a scale button above to change s.</p>
+<div class="rowcharts">
+<div><p class="ct">Cosine with each intent</p><p class="cs">77 intents sorted by cosine · orange is the correct one · axis −0.5 to 0.7</p><div class="bc" id="rc"></div></div>
+<div><p class="ct">Scores: s × cosine</p><p class="cs">Fixed axis −15 to +22, so you can see the gaps grow</p><div class="bc" id="rl"></div></div>
+<div><p class="ct">Softmax: probability of each intent</p><p class="cs">Axis 0 to 100% · all 77 bars add up to 100%</p><div class="bc" id="rp"></div></div>
+</div>
+<div class="read" id="rread"></div>
+</div>
+
+<div class="ex two">
+<div class="prose">
+<h3 class="eh">What the four numbers mean</h3>
+<ul class="nums">
+<li><b>scale s</b> is the knob you just set. Everything else is computed with it.</li>
+<li><b>p(correct)</b> is the softmax probability of the right intent: the orange bar in the bottom chart of Figure 7, and the orange part of the bar on the right. If the model had to bet, this is how much of its confidence it puts on the right answer.</li>
+<li><b>runner-up</b> is the probability of the most likely <i>wrong</i> intent, the blue part. When it is close to p(correct), the model is torn between two answers. Here it is a near-twin of the right one, <i>wrong exchange rate for cash withdrawal</i>, so the model has a good reason to hesitate.</li>
+<li><b>loss, −log p</b> is computed from p(correct) alone: loss = −log(p). Certain and right (p = 1) costs 0, and the loss grows as p shrinks. The runner-up isn't in the formula, but it matters indirectly: every bit of probability it holds is probability the right answer doesn't get.</li>
+</ul>
+</div>
+<div class="fig2">
+<p class="ct">Figure 8. Where the 100% goes, and where the loss comes from</p>
+<p class="cs">The 77 softmax probabilities for this message, grouped into three parts that add up to 100%, at the scale you picked with the s buttons. It changes when you press them. Only the orange part goes into the loss.</p>
+<div id="budget"></div>
+</div>
+</div>
+
+<div class="ex two">
+<div class="prose">
+<p class="chapter" id="loss">Chapter 4 · Measuring the loss</p>
+<h3 class="eh">Cross-entropy: −log of the right answer's probability</h3>
+<p>The loss looks at one number only, the probability given to the correct intent, and takes −log of it. If p = 1 the loss is 0. As p shrinks toward 0, the loss grows without limit, so a confident wrong answer costs a lot.</p>
+<div class="eq" id="ceeq"></div>
+<p class="note follownote">↺ The loss line above, the highlighted row below and Figure 9 all follow the s buttons. They float at the bottom of the screen while you read this part.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Scale s</th><th>p(correct)</th><th>Loss −log p</th></tr></thead><tbody id="cetab"></tbody></table></div>
+<p style="margin-top:1em">Same cosines, same model. Only the scale changes, and with it how sure the model is allowed to be and how much each training example teaches. With a single message, the scale that minimizes this loss is simply "as big as possible", since the right answer is already on top. A batch has messages the model gets wrong too, which is what keeps the scale in check.</p>
+</div>
+<div class="fig2"><p class="ct">Figure 9. The loss curve, −log p</p><p class="cs">x-axis: p, the probability given to the right intent. y-axis: the loss, −log p. The dot is this message at the scale you picked with the s buttons, and it moves when you press them.</p><svg id="cesvg" viewBox="0 0 420 260" role="img" aria-label="Curve of minus log p"></svg></div>
+</div>
+
+
+<div class="think">
+<h3>Pause and think: what is s doing to the softmax and the loss?</h3>
+<p>Before reading on, try to answer in your own words, then open the answer to compare.</p>
+<p><b>Hint:</b> go back to Figure 7 and press s = 1, then s = 30. The cosines never changed, so what did? Watch the bottom chart and the loss. Then imagine the tallest bar belonged to a <i>wrong</i> intent. What would the bigger s do to the loss then?</p>
+<details>
+<summary>Show the answer</summary>
+<p>s multiplies every cosine before the softmax. It never changes which intent is on top. It changes how far apart the scores are, and the softmax turns score gaps into probability through the exponential, so a bigger s makes the same ranking more decisive.</p>
+<ul>
+<li><b>Small s (1):</b> the gaps are tiny and the softmax is almost flat. The right intent gets only 2.4% and the loss is 3.71, not far from the 4.34 you would get by guessing among 77.</li>
+<li><b>Larger s (10, 30):</b> the gaps grow and the probability piles onto the top intent. The right intent gets 43.6% at s = 10 and 71.9% at s = 30, and the loss falls to 0.83 and then 0.33.</li>
+<li><b>It cuts both ways.</b> The loss is −log of the probability on the right answer. If the right answer is on top, a bigger s lowers the loss. If a wrong answer is on top, a bigger s makes the model more confident in the wrong thing and the loss goes up.</li>
+</ul>
+<p>So s is a confidence knob, not a quality knob. It controls how sure the model is allowed to be, and the rest of this post is about how to set it.</p>
+</details>
+</div>
+
+<div class="prose" style="margin-top:28px">
+<h3 id="batchh">A batch is a table</h3>
+<p>Training doesn't score one message against all 77 intents. Each step takes 64 (message, intent) pairs, encodes both sides, and fills a 64×64 table: row <i>i</i> is message <i>i</i>, column <i>j</i> is the intent of pair <i>j</i>, and the cell is s × cosine. Row <i>i</i>'s correct column is <i>i</i>, so every other intent in the batch is a free wrong answer. Here are 5 real training pairs, scored by the head trained at s = 10:</p>
+</div>
+<p class="ct">Figure 10. A batch of 5 pairs as a score table</p><p class="cs">Rows: messages. Columns: the intent of each pair. Each cell is s × cosine, with s = 10 (fixed: it does not move with the s buttons). Orange outline: the correct pair. The two right-hand columns and the bottom row are the losses worked out below.</p>
+<div class="scroll"><table class="bt" id="bt"></table></div>
+<div class="prose" style="margin-top:14px">
+<p>The table gives two losses, one from reading it by rows and one by columns, and the batch loss is their average:</p>
+<div class="eq" id="btsum"></div>
+<p>Here is where each of those two numbers comes from.</p>
+<p id="btrow"></p>
+<p id="btcol"></p>
+<p>Why both directions? So each message learns to find its intent, and each intent learns to find its messages.</p>
+<p id="btsmall"></p>
+<p>Now look at Figure 10 again. Hiding in every cell is a <code>× s</code>. It is the subject of this post, and it is the thing I got wrong first.</p>
+<p>My first versions left it out, so every cell was a raw cosine and every number in the table sat between −1 and 1. The training ran. The loss went down, from 3.56 in the first epoch to 3.26 by the twentieth, so nothing looked broken and there was no error message to chase. But the accuracy stalled at around 50% and stayed there for the rest of the 20 epochs. The same model on the same data, with a single multiplier of 10 in front of the softmax, reached 82.8%, and its loss fell to 0.12.</p>
+<p>That was the unsettling part. A falling loss looks like learning, and it is usually the thing I trust to tell me when something is wrong. Here it was moving in the right direction while the model sat at about half of what it could do. The next section shows why a loss can fall and the model can still be stuck, and the rest of the post is about how to pick s.</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="quiet">
+<div class="wrap">
+<p class="chapter">Chapter 5 · Why cosines can't shout</p>
+<h2>The trap hiding inside the cosine</h2>
+<p>I sat with that stalled 51% for a while. Then I asked a different question: forget my model for a moment. If every part of it were perfect, how well could it possibly do with these numbers? The answer turned out to be a clue.</p>
+
+<div class="ex two" style="border-top:0;margin-top:8px;padding-top:0">
+<div class="prose">
+<p><b>A cosine lives in [−1, 1].</b> It is the cosine of the angle between two arrows: 1 when they point the same way, 0 at a right angle, −1 when they point in opposite directions. Whatever the vectors are, the score can never leave that band.</p>
+<p>So without a scale, the right answer's score can be at most +1 and a wrong answer's at least −1. <b>The biggest possible gap between right and wrong is 2.</b></p>
+</div>
+<div class="fig2"><p class="ct">Figure 11. cos θ as the angle between two arrows turns</p><p class="cs">x-axis: the angle between the arrows, 0° to 360°. y-axis: cos θ. It swings between +1 and −1 and never goes beyond.</p><div class="chart" id="c0"></div></div>
+</div>
+
+<div class="ex">
+<h3 class="eh">Even a perfect model can't be confident at s = 1</h3>
+<p class="prose">In training, each message row competes against the 64 intents in its batch: its own and 63 others. Imagine a <b>perfect</b> model: cosine +1 with the right intent and −1 with all 63 wrong ones. Follow the numbers through softmax.</p>
+<div class="arrs" id="perfect1"></div>
+<div class="eq" style="white-space:normal">p(correct) = e¹ / (e¹ + 63·e⁻¹) = 2.72 / (2.72 + 23.18) = 2.72 / 25.9 = <b>0.105</b> &nbsp;→&nbsp; loss = −log(0.105) = <b>2.25</b></div>
+<p class="prose">Each wrong intent gets only 0.37 points, but there are 63 of them, and together they outvote the right answer by 23.18 to 2.72. Even with perfect geometry, the model can't exceed <b>10.5%</b> confidence, and the loss can't fall below <b>2.25</b>. That limit is built into the loss. The model can't learn its way past it.</p>
+</div>
+
+<div class="ex">
+<div>
+<h3 class="eh">The same perfect model at s = 3</h3>
+<div class="arrs" id="perfect3"></div>
+<div class="eq" style="white-space:normal">p(correct) = e³ / (e³ + 63·e⁻³) = 20.09 / (20.09 + 3.14) = <b>0.865</b> &nbsp;→&nbsp; loss = <b>0.145</b></div>
+<div class="cmp" id="cmp13"></div>
+</div>
+<div class="fig2" id="fig13"><p class="ct">Figure 13. The loss floor imposed by the scale</p><p class="cs">x-axis: the scale s. y-axis: lowest reachable loss for a batch of 64, perfect model: log(1 + 63·e<sup>−2s</sup>)</p><div class="chart" id="c2"></div><p class="note">The floor is 2.25 at s = 1, 0.145 at s = 3, and essentially gone by s ≈ 5.</p></div>
+</div>
+
+<div class="ex">
+<h3 class="eh">The scale also decides which wrong answers get pushed</h3>
+<p class="prose">When the model is wrong, training pushes every wrong intent's score down, and <b>how hard each one is pushed equals its softmax probability</b> (the gradient is ∂L/∂c<sub>ij</sub> = s · (p<sub>ij</sub> − y<sub>ij</sub>)). Take our real message, <i id="twomsg"></i>, and two wrong intents:</p>
+<p class="ct">Figure 14. How hard each wrong intent gets pushed, at s = 1 and s = 10</p><p class="cs">Two real wrong intents for the same message: one that looks like the right answer (cosine 0.628) and one unrelated (cosine 0.000). Bar length: softmax probability, which is the size of the push.</p>
+<div class="two2" id="twowrong"></div>
+<div class="cmp" id="push"></div>
+<p class="prose" style="margin-top:14px">At s = 1 both wrong intents get roughly the same push, even though only one of them is a real threat. At s = 10 the confusing intent gets hundreds of times more push. That's what we want: the near-miss is the one the model has to learn to separate, and the unrelated intent was never going to be picked.</p>
+</div>
+
+<div class="ex two">
+<div class="prose">
+<p>I measured this across training: at s = 1 only <b>17%</b> of the push lands on a row's five strongest wrong answers (uniform would be about 8%). At s = 10 it's <b>62%</b>, so the loss concentrates on the confusions that matter, like <code>exchange_charge</code> vs <code>card_payment_wrong_exchange_rate</code>.</p>
+<p class="call">At s = 1 the model needs many more epochs to make progress. In my runs it never reached 75% validation accuracy in 20 epochs, and plateaued near 50%. At s = 10 it passed 75% in epoch 4. Is there a cheaper fix than training longer?</p>
+</div>
+<div>
+<div class="fig2"><p class="ct">Figure 15. Share of the push on the 5 hardest wrong answers</p><p class="cs">Bars: for each scale, the share of each row's push-away that lands on its 5 most similar wrong intents. Final epoch, mean of 3 seeds · uniform would be about 8%</p><div class="bars" id="b0"></div></div>
+<div class="fig2" style="margin-top:16px"><p class="ct">Figure 16. Validation accuracy per epoch, three fixed scales</p>
+<p class="cs">x-axis: training epoch, 1 to 20. y-axis: accuracy on 2,000 held-out validation messages, choosing among all 77 intents. Each line trains the same model with a different fixed scale s. Mean of 3 seeds.</p>
+<div class="chart" id="c1"></div>
+<p class="note">At s = 1 the model plateaus near 50%. At s = 10 it passes 75% in epoch 4.</p></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="constant">
+<div class="wrap">
+<div class="prose">
+<p class="chapter">Chapter 6 · A constant, if you guess right</p>
+<h2>First attempt: just pick a number</h2>
+<p>That clue pointed straight at the scale, so I tried the most obvious fix first. The simplest fix is to multiply by a fixed number. My notebook used <code>× 20</code>, and I picked it by gut feeling. That left an obvious question: was 20 a good guess? Is there a best s, and how much does it matter if you miss it?</p>
+<p>The only way to find out is to try. I picked ten values of s, from 1 to 300, and trained the same model from scratch at each, three times with different random seeds so one lucky run couldn't fool me. That's 30 trainings. Each takes about 7 seconds on a laptop CPU, because the Qwen encoder is frozen and its vectors are computed once and cached.</p>
+</div>
+
+<div class="two" style="margin-top:20px">
+<div>
+<p class="ct">Figure 17. Final test accuracy for each fixed scale</p>
+<p class="cs">x-axis: the scale s, on a log axis so 1, 3, 10, 30, 100, 300 are evenly spaced. y-axis: accuracy on the 3,080 test messages after 20 epochs. Dot = mean of 3 seeds, whisker = ±1 standard deviation.</p>
+<div class="chart" id="c3"></div>
+</div>
+<div class="prose">
+<h3 class="eh">What the curve says</h3>
+<p>It rises, peaks, then sags. The best value was <b>s = 10, at 82.8% ± 0.5</b>. My gut-feeling 20 gave 80.4%, and CLIP's default of 14.3 gave 81.3%. So I was in the right neighborhood, but not at the top.</p>
+<p>The peak is a sweet spot between two different failures:</p>
+<ul>
+<li><b>Left of the peak, s is too small.</b> This is the floor from the previous section. At s = 1 the softmax can't express confidence and spreads its push evenly, so the model ends at <b>51.0%</b>. At s = 3 it reaches 67.1%. The model wants to say "this one", and the scale won't let it.</li>
+<li><b>Right of the peak, s is too big.</b> Accuracy slides to 78.5% at s = 30 and <b>74.0%</b> at s = 100. The softmax is now so sharp that it causes new problems, the next three figures.</li>
+</ul>
+<p>Between s = 5 and s = 20 the curve is fairly flat (78.8% to 82.8%). That's reassuring: you don't need the exact number, just the right range.</p>
+</div>
+</div>
+
+<div class="two" style="margin-top:34px">
+<div>
+<p class="ct">Figure 18. Rows that teach nothing</p>
+<p class="cs">x-axis: the scale s (log). y-axis: share of training rows whose loss was below 0.001 in the last epoch, so they produce almost no gradient.</p>
+<div class="chart" id="c4"></div>
+</div>
+<div class="prose">
+<h3 class="eh">Problem 1: dead rows</h3>
+<p>A large s spreads the scores far apart. A cosine gap of 0.3 becomes a score gap of 30 at s = 100, and softmax turns that into a probability of essentially 100% for the top answer.</p>
+<p>For a row the model already gets right, that means p(correct) ≈ 1, so the loss −log p ≈ 0, and the gradient (p − 1) ≈ 0. The row is finished. It contributes nothing to the next update.</p>
+<p>Figure 18 shows how fast this happens. Dead rows are <b>0% up to s = 10</b>, 17% at s = 20, 40% at s = 30, and <b>47% at s = 100</b>. Half of every batch has stopped teaching. The update now comes almost entirely from the few rows the model gets wrong, and those rows have huge losses and full-size gradients multiplied by s. Training is driven by a handful of loud examples instead of the whole batch.</p>
+</div>
+</div>
+
+<div class="two" style="margin-top:34px">
+<div>
+<p class="ct">Figure 19. Validation accuracy epoch by epoch</p>
+<p class="cs">x-axis: training epoch, 1 to 20. y-axis: accuracy on the 2,000 held-out validation messages. Mean of 3 seeds.</p>
+<div class="chart" id="c3b"></div>
+</div>
+<div class="prose">
+<h3 class="eh">Problem 2: a slow, confidently wrong start</h3>
+<p>Before training, the heads are random, but cosines between random vectors still differ by a few tenths. At s = 100, those meaningless differences become score gaps of 20 or 30, and the model is <i>very</i> sure of random answers.</p>
+<p>Figure 19 shows the cost. After epoch 1, s = 100 sits at <b>7.9%</b> while s = 10 is at <b>57.9%</b>. The s = 100 model spends its first epochs unlearning confident mistakes. It needs <b>15 epochs</b> to reach 75%, where s = 10 needs 4, and it never catches up.</p>
+<p>Look at s = 5 and s = 10. The gentler s = 5 is <i>ahead</i> for the first three epochs (62.9% vs 57.9% after epoch 1). From epoch 4 on, s = 10 overtakes it and finishes higher (81.7% vs 79.1%). Early in training a soft softmax helps, and later a sharper one helps. Keep that in mind: it's the first hint that one fixed number can't be right throughout.</p>
+</div>
+</div>
+
+<div class="two" style="margin-top:34px">
+<div>
+<p class="ct">Figure 20. Where the push goes</p>
+<p class="cs">x-axis: the scale s (log). y-axis: share of the push-away that lands on each row's 5 most similar wrong intents (out of 63). A uniform spread would give about 8%.</p>
+<div class="chart" id="c4b"></div>
+</div>
+<div class="prose">
+<h3 class="eh">Problem 3: tunnel vision</h3>
+<p>A <b>hard negative</b> is a wrong answer that looks a lot like the right one: high cosine, easy to confuse. For "The exchange rate seems off on this transaction", <code>wrong_exchange_rate_for_cash_withdrawal</code> is a hard negative. <code>lost_or_stolen_phone</code> is an easy one.</p>
+<p>Some focus on hard negatives is what we want. That's what made s = 10 beat s = 1. But Figure 20 shows the focus keeps tightening. At s = 1, <b>17%</b> of the push goes to the five hardest wrong intents. At s = 10 it's <b>62%</b>, at s = 30 it's 96%, and at s = 100 it's <b>97.5%</b>. The other 58 wrong intents share the remaining 2.5%.</p>
+<p>At that point, nearly all the learning goes into separating each message from a few look-alikes. Some of those are near-duplicate intents that even a human labeler would mix up, like <code>top_up_failed</code> vs <code>top_up_reverted</code>. The model spends its effort fighting label noise and stops maintaining the rest of the space.</p>
+</div>
+</div>
+
+<div class="two" style="margin-top:34px">
+<div class="prose">
+<h3 class="eh">So why not just sweep and move on?</h3>
+<p><b>Sweeping</b> means what I just did: pick a grid of candidate values, train a full model for each (several seeds each), and keep the one that scores best on validation data. It works. It costs 30 trainings here, which is cheap only because my encoder is frozen and tiny.</p>
+<p>The catch is that <b>the answer isn't a property of the method</b>. It depends on the whole setup, so the sweep has to be repeated whenever the setup changes:</p>
+<ul>
+<li><b>Batch size.</b> The floor depends on how many wrong answers share the softmax. Figure 21 shows it: with 64 candidates the floor is gone by s ≈ 5. With 32,768, CLIP's batch size, it's still 0.9 at s = 5 and only disappears around s ≈ 8. A bigger batch needs a bigger s.</li>
+<li><b>Embedding geometry.</b> What matters is s × (gap between cosines). If a different encoder or head puts right and wrong answers 0.1 apart instead of 0.4, you need about four times the scale for the same confidence.</li>
+<li><b>The data.</b> Lots of near-duplicate labels push toward a gentler s. Clean, well-separated classes tolerate a sharper one.</li>
+<li><b>Training itself.</b> The heads move the geometry every step, so the right s drifts. Figure 19 showed it: gentle wins early, sharper wins late.</li>
+</ul>
+<p>A fixed number can't follow any of that. What we really want is a scale that adjusts itself during training. Couldn't the model choose it?</p>
+</div>
+<div>
+<p class="ct">Figure 21. The loss floor depends on batch size</p>
+<p class="cs">x-axis: the scale s. y-axis: lowest loss a perfect model can reach, log(1 + (B − 1)·e<sup>−2s</sup>), for batches of 64, 1,024 and 32,768 candidates.</p>
+<div class="chart" id="c5b"></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="learn">
+<div class="wrap side">
+<div class="prose">
+<p class="chapter">Chapter 7 · Letting it learn</p>
+<h2>Second attempt: let the model find it</h2>
+<p>On to the second attempt. The sweep in Figure 17 cost 30 trainings to find one number. That felt wasteful. The model already learns half a million weights in the heads; surely it can learn one more. So I made the scale a parameter, put it in the optimizer next to the heads, and let gradient descent pick it:</p>
+<div class="codebox"><button type="button" class="cp">Copy</button><pre><code>scale = nn.Parameter(torch.tensor(1.0))      # start knowing nothing
+params = list(msg_head.parameters()) + list(act_head.parameters()) + [scale]
+optimizer = torch.optim.AdamW(params, lr=1e-3)
+...
+logits = scale * (zm @ za.T)</code></pre></div>
+<p>I started it at 1, the worst value in the sweep, to see whether it would find its way to 10 on its own.</p>
+<h3>What happened</h3>
+<p><b>Figure 22</b> shows the scale after every epoch. Started at 1 (the lower line), it crawled up to <b>3.45</b> after 20 epochs, and test accuracy ended at <b>63.4% ± 0.8</b>. That's better than the 51.0% of a fixed s = 1, but far from the 82.8% at s = 10. The line is almost straight: it rises by about 0.12 per epoch, every epoch, without slowing down. The gradient was pointing the right way the whole time. The scale just couldn't travel fast enough.</p>
+<h3>Why it's so slow: AdamW moves everything by about the same amount</h3>
+<p>Plain gradient descent moves a parameter by <code>lr × gradient</code>, so a big gradient means a big step. AdamW doesn't. It divides each gradient by a running estimate of its own size, so the step is roughly <code>lr</code>, whatever the gradient is:</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Gradient on the scale</th><th>Plain SGD step (lr = 0.001)</th><th>AdamW step (lr = 0.001)</th></tr></thead>
+<tbody>
+<tr><td>−0.5, steadily</td><td>0.0005</td><td>≈ 0.001</td></tr>
+<tr><td>−5, steadily</td><td>0.005</td><td>≈ 0.001</td></tr>
+<tr><td>−50, steadily</td><td>0.05</td><td>≈ 0.001</td></tr>
+</tbody></table></div>
+<p style="margin-top:1em">That's a feature for the heads: every weight learns at a similar pace, however its gradient is scaled. For the scale it's a speed limit. My run took 2,500 steps (20 epochs × 125 batches of 64) and the scale moved 3.45 − 1 = 2.45, which is <b>0.00098 per step</b>, right at the limit. Getting from 1 to 10 would need about 9,000 steps all pushing the same way, which is 72 epochs.</p>
+<h3>Starting from a good value hides the problem</h3>
+<p>The upper line in Figure 22 starts at CLIP's 14.3 (1/0.07). It ends at <b>15.9</b>, with 82.5% test accuracy. That looks like a success, but look at the line: it's flat. The scale was never far from a good value, and it couldn't have moved far even if it had wanted to. A learnable scale that can't move is just a constant you guessed.</p>
+</div>
+<div>
+<p class="ct">Figure 22. The learned scale, epoch by epoch</p>
+<p class="cs">x-axis: training epoch, 1 to 20. y-axis: the value of the scale at the end of that epoch. The scale is stored directly as a parameter, started at 1 (lower line) and at 14.3 (upper line). Mean of 3 seeds.</p>
+<div class="chart" id="c5"></div>
+<p class="note">Both lines move by at most about 0.1 per epoch, the limit AdamW allows at lr = 0.001.</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="turn">
+<div class="wrap"><div class="prose">
+<p class="chapter">Chapter 8 · The midpoint</p>
+<h2>Midpoint: the scale works by ratios, the optimizer steps by differences</h2>
+<p>Two attempts: one needed a sweep, the other barely moved. I was running out of obvious things to try, so I stopped trying things and asked a different question. <b>What does a step of +1 actually do to the model?</b></p>
+<p>Take one row and two columns: the right intent and a wrong one whose cosine is 0.3 lower. The softmax turns the gap between their logits into odds:</p>
+<div class="eq">p<sub>right</sub> / p<sub>wrong</sub> = e<sup>s · (c<sub>right</sub> − c<sub>wrong</sub>)</sup> = e<sup>0.3 s</sup></div>
+<p>The exponent, 0.3 s, is how sharply the model separates the two. Now add 1 to s at different points and see how much sharper the model gets:</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>s before → after</th><th>Exponent 0.3 s</th><th>Change in sharpness</th><th>Odds, right vs wrong</th></tr></thead>
+<tbody>
+<tr><td>1 → 2</td><td>0.3 → 0.6</td><td><b>doubled</b> (+100%)</td><td>1.35 → 1.82</td></tr>
+<tr><td>10 → 11</td><td>3.0 → 3.3</td><td>+10%</td><td>20.1 → 27.1</td></tr>
+<tr><td>50 → 51</td><td>15.0 → 15.3</td><td>+2%</td><td>3.3 million → 4.4 million</td></tr>
+</tbody></table></div>
+<p style="margin-top:1em">The same +1 is a big change at s = 1 and a rounding error at s = 50. What matters is how much s changes <i>relative to itself</i>. Doubling s always doubles the sharpness, whether you go from 1 to 2 or from 10 to 20.</p>
+<p>The good values also span a wide range. The sweep found s = 1 too small and s = 100 too big, and the useful range from 5 to 20. A ruler that takes equal steps of 0.001 is the wrong ruler for a number that needs to move from 1 to 10 at the start of one training and sit near 30 in another. Going from 1 to 10 is a tenfold change, just like 10 to 100, yet in additive steps the first takes 9,000 steps and the second 90,000.</p>
+<p>So the fix isn't a bigger learning rate for the scale. It's to change <i>what</i> the optimizer moves: give it a number where equal steps mean equal ratios.</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="log">
+<div class="wrap side">
+<div class="prose">
+<p class="chapter">Chapter 9 · Store log s</p>
+<h2>Third attempt: store log s, and use e<sup>θ</sup></h2>
+<p>Now the way forward was clear, and it turned out to be one line. Instead of storing the scale, store its logarithm, θ = log s, and turn it back into a scale in the forward pass with s = e<sup>θ</sup>. The optimizer moves θ; the model uses s.</p>
+<div class="codebox"><button type="button" class="cp">Copy</button><pre><code>theta = nn.Parameter(torch.tensor(math.log(1.0)))   # θ = log s, start at s = 1
+...
+logits = theta.exp() * (zm @ za.T)                    # s = e^θ</code></pre></div>
+<p>Two things change at once.</p>
+<p><b>The scale can never go negative.</b> A direct scale pushed below zero would flip every ranking: the worst match would win. e<sup>θ</sup> is positive for any θ.</p>
+<p><b>Equal steps become equal ratios.</b> AdamW still moves θ by about 0.001 per step. Watch what that does to s:</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>s now</th><th>θ = log s</th><th>θ after one step</th><th>s after one step</th><th>s moved by</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>0.000</td><td>0.001</td><td>1.001</td><td>0.001</td></tr>
+<tr><td>14.3</td><td>2.660</td><td>2.661</td><td>14.314</td><td>0.014</td></tr>
+<tr><td>90</td><td>4.500</td><td>4.501</td><td>90.09</td><td>0.09</td></tr>
+</tbody></table></div>
+<p style="margin-top:1em">Every step multiplies s by e<sup>0.001</sup> ≈ 1.001, so s moves by 0.1% of itself, however big it is. In chain-rule terms, the slope of e<sup>θ</sup> is e<sup>θ</sup> itself:</p>
+<div class="eq">ds/dθ = e<sup>θ</sup> = s &nbsp;⇒&nbsp; Δs ≈ s · Δθ</div>
+<p>Going from 1 to 10 now takes log 10 ≈ 2.3 units of θ, about 2,300 steps, instead of 9,000.</p>
+<p><b>Figure 23</b> shows the idea with equal-sized steps. In the top row the steps land on θ, so on the s axis they start tiny and grow, covering 1 to 100 in 18 steps. In the bottom row the same steps land on s directly and barely leave 1.</p>
+<h3>What happened in training</h3>
+<p><b>Figure 24</b> is the real run, seed 0, starting both versions at s = 1. The direct scale (lower line) is the straight crawl from Figure 22. The log scale (upper line) starts just as slowly, because 0.1% of 1 is tiny, then curves upward as each step grows with s. It reaches <b>10.0</b> after 2,500 steps, which is exactly where the sweep put the best constant. Nobody told it 10.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Start</th><th>Parameter</th><th>Scale after 20 epochs</th><th>Test accuracy</th></tr></thead>
+<tbody id="t1"></tbody>
+</table></div>
+<p style="margin-top:1em">From 1, the log version ends at 77.1% test accuracy, up from 63.4% for the direct version. It still trails the constant's 82.8%, because it spent the first half of training at scales below 5, where Figure 17 says learning is slow. It was also still climbing at epoch 20 (9.6 → 10.0 in the last epoch). But it found the right neighbourhood without a sweep.</p>
+<p>This is the parameterization CLIP uses (Radford et al., 2021): "a log-parameterized multiplicative scalar", initialized at 1/0.07 ≈ 14.3.</p>
+</div>
+<div>
+<div class="anim">
+<p class="ct">Figure 23. Equal steps in θ, growing steps in s</p>
+<p class="cs">Both rows take the same 18 steps of the same size (0.256), as AdamW would. Top: the steps land on θ = log s, shown on the s axis. Bottom: they land on s directly. The axis runs from s = 1 to 100.</p>
+<svg id="an" viewBox="0 0 560 230" role="img" aria-label="Animation comparing equal steps in log space with equal steps in linear space"></svg>
+<div class="ctl"><button type="button" id="ap">Play</button><button type="button" id="ar">Reset</button><span class="note" id="at">step 0</span></div>
+</div>
+<p class="ct" style="margin-top:22px">Figure 24. The scale at every training step, starting from 1</p>
+<p class="cs">x-axis: training step, 0 to 2,500 (20 epochs × 125 batches). y-axis: the value of the scale. Upper line: stored as θ = log s. Lower line: stored directly. Seed 0, every 10th step.</p>
+<div class="chart" id="c6"></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="false">
+<div class="wrap">
+<div class="prose">
+<p class="chapter">Chapter 10 · False victory</p>
+<h2>False victory: the scale kept climbing and the model got worse</h2>
+<p>I thought I had won. With the log parameter working, the obvious next step was to start it where CLIP does, at 14.3, close to the sweep's sweet spot. I expected it to settle somewhere around 10 to 15. It didn't settle at all.</p>
+</div>
+<div class="two">
+<div>
+<p class="ct">Figure 25. The scale per epoch, started at 14.3</p>
+<p class="cs">x-axis: training epoch. y-axis: the value of the scale at the end of the epoch. Stored as θ = log s versus stored directly. Mean of 3 seeds.</p>
+<div class="chart" id="c9"></div>
+</div>
+<div>
+<p class="ct">Figure 26. Validation accuracy in the same runs</p>
+<p class="cs">x-axis: training epoch. y-axis: accuracy on the 2,000 held-out validation messages. Mean of 3 seeds.</p>
+<div class="chart" id="c10"></div>
+</div>
+</div>
+<div class="prose" style="margin-top:24px">
+<p><b>Figure 25</b>: the log scale climbs every epoch, from 14.3 to <b>32.1</b>. The direct scale, which can't move, stays at 15.9. <b>Figure 26</b>: for the first few epochs the two runs are level. Then they separate, and the faster-climbing scale ends lower. Final test accuracy: <b>78.1% ± 0.4</b> for the log scale against <b>82.5%</b> for the direct one. All three seeds agree.</p>
+<p>So the version that "learns better" made the model worse. The scale was moving, it was moving fast, and the training loss of most rows was falling. Every signal I had been watching said progress.</p>
+<h3>Why the scale keeps climbing</h3>
+<p>The gradient on θ only sees training batches. Ask what a bigger s does to two kinds of rows:</p>
+<ul>
+<li><b>A row the model already gets right.</b> Bigger s widens the gap between the right answer and the wrong ones, so p(right) rises and the loss falls. This row votes for <i>more</i> scale.</li>
+<li><b>A row the model gets wrong.</b> Bigger s makes the wrong answer win more confidently, so the loss rises. This row votes for <i>less</i>.</li>
+</ul>
+<p>After a few epochs most training rows are right, so the vote is lopsided and s goes up. Crucially, raising s lowers the loss of right rows <b>without the heads learning anything</b>. It's the cheapest way down for the optimizer, so it takes it.</p>
+<p>The climb stops only when the right rows go silent. At s = 32, a right row whose answer leads by a cosine gap of 0.5 has wrong logits 16 points behind; each gets e<sup>−16</sup> ≈ 10<sup>−7</sup> of the probability, and its loss is essentially zero. Silent rows stop voting. By the end, <b>45%</b> of training rows had a loss below 0.001, against 6% for the direct scale. That's Figure 18's dead-row problem again, except the optimizer walked into it on its own.</p>
+<p>One more detail shows it isn't progress: the <i>average</i> training loss in the final epoch was <b>higher</b> for the log run, 0.126 against 0.078. Half the rows were near zero, and the rows that were still wrong were wrong at a sharper scale, so they cost more. A climbing scale makes the easy rows quiet and the hard rows loud.</p>
+</div>
+<div class="two">
+<div>
+<p class="ct">Figure 27. Small data, long training: the loss reaches exactly zero</p>
+<p class="cs">x-axis: training epoch, 1 to 300. y-axis: average training loss per epoch. 1,000 training messages, log scale with a fast scale learning rate, seed 0.</p>
+<div class="chart" id="c7"></div>
+</div>
+<div>
+<p class="ct">Figure 28. Validation accuracy in the same run</p>
+<p class="cs">x-axis: training epoch, 1 to 300. y-axis: accuracy on the held-out validation messages. It peaks at 61.3%: the model is nowhere near "done".</p>
+<div class="chart" id="c8"></div>
+</div>
+</div>
+<div class="prose" style="margin-top:24px">
+<p>To see where this road ends, I pushed it: only 1,000 training messages, 300 epochs. <b>Figure 27</b>: the training loss falls to <b>0.0000</b>, and 100% of rows are dead. <b>Figure 28</b>: over the same epochs, validation accuracy tops out at 61.3%. By the training loss, this model is perfect; by any honest test, it's mediocre.</p>
+<p>The zero is literal. When a right row's wrong logits trail by 70 points, each contributes e<sup>−70</sup> ≈ 4 × 10<sup>−31</sup>. A float32 number carries about 7 significant digits, so <code>1 + e<sup>−70</sup></code> rounds to exactly 1, log(1) = 0, and the gradient is exactly zero. Learning doesn't slow down; it stops.</p>
+<h3>The clamp, and the uncomfortable fact about 100</h3>
+<p>CLIP has a guard for this. A <b>clamp</b> is a ceiling: after every optimizer step, if θ is above log 100, set it back to log 100, so the scale can never exceed 100. The CLIP paper says the clip was "necessary to prevent training instability".</p>
+<p>I had that clamp in every run. Then I checked whether it ever fired. <b>It didn't.</b> Clamped and unclamped runs were identical to the last digit, because the scale stalled on its own between 32 and 49, long before 100. That's the real false victory: I had a safety mechanism and felt safe, but it was set far above where the damage happens. A ceiling of 100 makes sense for CLIP, with batches of 32,768 and hundreds of millions of pairs, where Figure 21 shows the floor needs a much larger scale to clear. In a batch of 64, the damage starts around 20 (Figure 18).</p>
+<p>So I set the ceiling where the sweep said damage begins, s = 20, and reran.</p>
+</div>
+<div class="two">
+<div>
+<p class="ct">Figure 29. The scale with and without a ceiling of 20</p>
+<p class="cs">x-axis: training epoch. y-axis: the value of the scale at the end of the epoch. Log parameter started at 14.3, scale learning rate 0.03. Mean of 3 seeds.</p>
+<div class="chart" id="c11"></div>
+</div>
+<div>
+<p class="ct">Figure 30. Test accuracy with each ceiling</p>
+<p class="cs">Bars: test accuracy after 20 epochs, mean of 3 seeds. Two scale learning rates, 0.03 and 0.3 (the heads stay at 0.001). The bar axis runs from 70% to 84%.</p>
+<div class="bars" id="b1"></div>
+</div>
+</div>
+<div class="prose" style="margin-top:24px">
+<p><b>Figure 29</b>: without a ceiling the scale runs up to about 41. With a ceiling of 20, it hits 20 in the second epoch and stays there. <b>Figure 30</b>: the ceiling brings test accuracy back from <b>78.0%</b> to <b>81.1%</b> (scale learning rate 0.03), and from 78.3% to 79.7% at the faster rate. Dead rows fall from 53% to 17%. The "ceiling 100" bar is the same as "no ceiling", since it never fired.</p>
+<p>The lesson isn't "use 20". It's that the ceiling is a choice about your problem, like the constant was. A guard only helps if it's set where the danger actually is.</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="recipe">
+<div class="wrap side">
+<div class="prose">
+<p class="chapter">Chapter 11 · The recipe</p>
+<h2>The recipe that finally trained smoothly</h2>
+<p>Four attempts and one false victory later, here is the map of the road. Looking back, each fix solved the problem in front of it and uncovered the next one. Without a scale, the loss had a floor it couldn't get under. A constant fixed that, but only if I swept for it. Learning the scale avoided the sweep, but the optimizer couldn't move it. Learning log s let it move, but then it moved too far. A ceiling stopped that.</p>
+<p>Put together, the logit scale needs three things:</p>
+<ol>
+<li><b>Scale the cosines</b>, or the softmax can never be confident. At s = 1 a perfect model still has a loss of 2.25.</li>
+<li><b>Learn it in log space</b>, so each optimizer step changes the scale by a percentage and it can travel from wherever it starts.</li>
+<li><b>Cap it at a ceiling that matches your problem</b>, so the optimizer can't lower the loss by sharpening alone. For a batch of 64 that's about 20; CLIP's 100 is for batches of 32,768.</li>
+</ol>
+<div class="codebox"><button type="button" class="cp">Copy</button><pre><code>logit_scale = nn.Parameter(torch.tensor(math.log(1 / 0.07)))   # θ = log s
+params = list(msg_head.parameters()) + list(act_head.parameters()) + [logit_scale]
+optimizer = torch.optim.AdamW(params, lr=1e-3)
+CEIL = math.log(20)        # CLIP uses log(100); a batch of 64 needs less
+
+def clm_loss(msg_x, act_x, ids):
+    zm = F.normalize(msg_head(msg_x), dim=1)
+    za = F.normalize(act_head(act_x), dim=1)
+    logits = logit_scale.exp() * (zm @ za.T)                    # s = e^θ
+    same = ids[:, None] == ids[None, :]
+    copies = same &amp; ~torch.eye(len(ids), dtype=torch.bool)
+    logits = logits.masked_fill(copies, float("-inf"))          # a copy of the right answer isn't wrong
+    y = torch.arange(len(ids))
+    return (F.cross_entropy(logits, y) + F.cross_entropy(logits.T, y)) / 2
+
+for msg_x, act_x, ids in batches:
+    loss = clm_loss(msg_x, act_x, ids)
+    optimizer.zero_grad(); loss.backward(); optimizer.step()
+    with torch.no_grad():
+        logit_scale.clamp_(max=CEIL)                            # after every step</code></pre></div>
+<h3>An honest scorecard</h3>
+<p><b>Figure 31</b> puts every stage side by side. Reading top to bottom: no scale gets 51.0%. A learnable scale stored directly gets to 63.4%, held back by its speed limit. Stored as log s it reaches 77.1%. Started at 14.3 with CLIP's ceiling of 100, it overshoots to a scale of 32 and drops to 78.1%. With a ceiling of 20 it recovers to <b>81.1%</b>.</p>
+<p>The last bar is still the swept constant, 82.8%. On this small task, guessing well beats learning. But that 1.7-point gap bought me 30 fewer trainings, and the trade improves as the setup grows: a sweep over millions of pairs is unaffordable, and when the encoder itself trains, the right scale drifts during training. That's why CLIP learns it.</p>
+</div>
+<div>
+<p class="ct">Figure 31. Test accuracy at each stage of the story</p>
+<p class="cs">Bars: test accuracy on the 3,080 test messages after 20 epochs, mean of 3 seeds, same heads and data throughout. The bar axis runs from 45% to 86%. Orange: the final recipe.</p>
+<div class="bars" id="b2"></div>
+<h3>What I'd tell myself at the start</h3>
+<ul>
+<li><b>If the loss plateaus far above zero, compute the floor before blaming the model.</b> With cosine logits and no scale, 2.25 was the best possible.</li>
+<li><b>Print every learnable parameter, every epoch.</b> My "learned" scale moved 2.45 in 20 epochs. I'd have missed it without looking.</li>
+<li><b>A rising scale with a falling loss is a warning, not progress.</b> Watch the share of rows with near-zero loss; it was 45% when the model was getting worse.</li>
+<li><b>Check that your safety clamp ever fires.</b> Mine never did. A guard that never triggers isn't protecting anything.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band" id="repro">
+<div class="wrap"><div class="prose">
+<p class="chapter">Chapter 12 · Reproduce it</p>
+<h2>Reproduce it</h2>
+<p><b>Data:</b> BANKING77 (PolyAI), 10,003 training and 3,080 test messages, 77 intents. 2,000 training messages are held out as validation, and the test set is used once per run. <b>Encoder:</b> Qwen3-0.6B, frozen, last-token hidden state (1,024-d), computed once and cached. Intent names are embedded the same way. <b>Heads:</b> two MLPs, 1024→512→ReLU→256, separate for messages and intents. <b>Training:</b> AdamW, lr 0.001, default weight decay (which also applies to θ and pulls s gently toward 1), batch 64, 20 epochs, symmetric in-batch loss with duplicate-intent masking, a 3-message tail batch dropped. Three seeds per configuration. Everything runs on a laptop CPU in seconds per run.</p>
+<p><b>Limits:</b> one dataset, one frozen encoder, a small batch. The numbers here say how the scale behaves in this regime. The ceiling of 20 is this problem's value, not a universal one, and the direction of each effect is what generalizes. Accuracy differences under about 1 point are within seed noise.</p>
+<p><b>References:</b> <a href="https://github.com/Contrastive-LM/CLM">Contrastive-LM/CLM</a>, the model this was built to understand. Radford et al., <a href="https://arxiv.org/abs/2103.00020">"Learning Transferable Visual Models From Natural Language Supervision"</a> (2021), source of the log-parameterized temperature, the 1/0.07 start and the clip at 100. Wang &amp; Liu, <a href="https://arxiv.org/abs/2012.09740">"Understanding the Behaviour of Contrastive Loss"</a> (2021), on temperature and hard negatives.</p>
+<footer style="margin-top:28px">Charts are drawn from the runs described above. Hover or tap a chart for values.</footer>
+</div>
+</div>
+</section>
+
+<script>
+{
+const D = {"row":{"text":"The exchange rate seems off on this transaction","names":["card_payment_wrong_exchange_rate","wrong_exchange_rate_for_cash_withdrawal","cancel_transfer","pending_transfer","exchange_charge","exchange_via_app","balance_not_updated_after_bank_transfer","transfer_fee_charged"],"cos":[0.6597,0.6276,0.5013,0.3932,0.3462,0.3437,0.2862,0.2817],"rest":[0.2635,0.2623,0.2024,0.1935,0.1859,0.1674,0.1531,0.1467,0.1429,0.1405,0.1175,0.1155,0.1099,0.0983,0.0885,0.0818,0.0546,0.0442,0.0426,0.0381,0.033,0.0254,0.0133,0.0011,0.0001,-0.0121,-0.0125,-0.0137,-0.0216,-0.0301,-0.0366,-0.0391,-0.053,-0.0534,-0.0545,-0.0589,-0.0624,-0.0665,-0.0698,-0.0704,-0.0887,-0.089,-0.0912,-0.0934,-0.0961,-0.1034,-0.1058,-0.114,-0.1178,-0.1261,-0.1279,-0.1339,-0.14,-0.1477,-0.1548,-0.1589,-0.1724,-0.1891,-0.2127,-0.2253,-0.2597,-0.2597,-0.2643,-0.2656,-0.2691,-0.2823,-0.2861,-0.3061,-0.4425],"truth":"card_payment_wrong_exchange_rate"},"sweep":[{"s":1.0,"test":0.5097,"sd":0.0194,"dead":0.0,"top5":0.1675,"v1":0.2948,"e75":null,"loss":3.2582},{"s":3.0,"test":0.6712,"sd":0.027,"dead":0.0,"top5":0.3013,"v1":0.578,"e75":null,"loss":1.7077},{"s":5.0,"test":0.7883,"sd":0.0114,"dead":0.0,"top5":0.3503,"v1":0.629,"e75":4,"loss":0.6861},{"s":10.0,"test":0.8278,"sd":0.0049,"dead":0.0,"top5":0.619,"v1":0.579,"e75":4,"loss":0.1158},{"s":14.29,"test":0.8128,"sd":0.0127,"dead":0.012,"top5":0.7967,"v1":0.4772,"e75":5,"loss":0.0913},{"s":20.0,"test":0.8035,"sd":0.0073,"dead":0.1693,"top5":0.9007,"v1":0.4095,"e75":7,"loss":0.086},{"s":30.0,"test":0.7848,"sd":0.0141,"dead":0.396,"top5":0.9579,"v1":0.2942,"e75":11,"loss":0.1069},{"s":50.0,"test":0.769,"sd":0.0191,"dead":0.4684,"top5":0.9724,"v1":0.1662,"e75":13,"loss":0.1524},{"s":100.0,"test":0.7403,"sd":0.0196,"dead":0.4677,"top5":0.9752,"v1":0.0793,"e75":15,"loss":0.1876},{"s":300.0,"test":0.7642,"sd":0.0113,"dead":0.4081,"top5":0.9714,"v1":0.035,"e75":14,"loss":0.2281}],"curves":{"fixed 1":[0.2948,0.4482,0.4945,0.5167,0.4987,0.5167,0.4855,0.4908,0.5057,0.5093,0.4903,0.4903,0.4812,0.4743,0.4907,0.4905,0.497,0.5052,0.484,0.497],"fixed 10":[0.579,0.6957,0.7347,0.7688,0.7767,0.7915,0.7912,0.7845,0.8027,0.7935,0.8102,0.81,0.8092,0.8137,0.8157,0.8162,0.808,0.8212,0.8255,0.8165],"fixed 100":[0.0793,0.3187,0.5047,0.6205,0.6605,0.7075,0.7063,0.7082,0.7238,0.7292,0.7305,0.7463,0.7245,0.7317,0.7572,0.7582,0.7405,0.7567,0.7578,0.7263],"fixed 5":[0.629,0.7168,0.7402,0.76,0.7597,0.7662,0.77,0.7632,0.7785,0.7842,0.7825,0.7775,0.7663,0.7902,0.7838,0.7793,0.7852,0.787,0.7798,0.791],"fixed 30":[0.2942,0.565,0.6403,0.7085,0.6925,0.723,0.7325,0.723,0.7412,0.7427,0.7585,0.7647,0.7533,0.7807,0.7677,0.7732,0.773,0.7752,0.7713,0.7745]},"learn":{"direct from 14.3":{"scale":[14.2974,14.3934,14.5062,14.6184,14.7287,14.8325,14.9325,15.0288,15.1192,15.2073,15.291,15.3706,15.4475,15.5224,15.594,15.6626,15.7294,15.7944,15.8568,15.9172],"val":[0.4843,0.6385,0.7135,0.7367,0.7485,0.763,0.7705,0.7657,0.785,0.7835,0.7897,0.7877,0.793,0.795,0.807,0.7898,0.7993,0.8123,0.8083,0.8158],"test":0.8251,"sd":0.0044,"steps":[14.285,14.276,14.272,14.272,14.273,14.273,14.272,14.272,14.273,14.276,14.277,14.281,14.285,14.289,14.293,14.299,14.306,14.315,14.322,14.328,14.335,14.342,14.35,14.358,14.366,14.375,14.385,14.396,14.407,14.417,14.425,14.434,14.444,14.453,14.461,14.469,14.477,14.486,14.495,14.504,14.514,14.523,14.531,14.541,14.55,14.559,14.568,14.576,14.585,14.593,14.602,14.611,14.62,14.63,14.639,14.648,14.658,14.667,14.676,14.685,14.694,14.702,14.709,14.717,14.725,14.734,14.742,14.751,14.76,14.768,14.776,14.784,14.792,14.8,14.808,14.817,14.825,14.834,14.843,14.851,14.86,14.869,14.877,14.885,14.892,14.9,14.907,14.914,14.922,14.93,14.938,14.946,14.954,14.962,14.969,14.977,14.984,14.991,14.999,15.008,15.015,15.023,15.031,15.039,15.046,15.054,15.061,15.068,15.076,15.083,15.091,15.097,15.104,15.112,15.12,15.127,15.134,15.141,15.148,15.155,15.162,15.169,15.177,15.184,15.191,15.198,15.205,15.212,15.219,15.225,15.232,15.238,15.245,15.252,15.258,15.265,15.271,15.277,15.284,15.291,15.298,15.304,15.311,15.318,15.324,15.331,15.337,15.343,15.349,15.355,15.361,15.368,15.375,15.382,15.389,15.394,15.4,15.405,15.411,15.418,15.424,15.431,15.437,15.443,15.449,15.455,15.461,15.467,15.472,15.478,15.484,15.49,15.496,15.502,15.509,15.515,15.521,15.526,15.532,15.537,15.543,15.549,15.555,15.56,15.566,15.571,15.577,15.583,15.588,15.594,15.6,15.606,15.611,15.617,15.623,15.629,15.635,15.64,15.646,15.651,15.656,15.661,15.666,15.671,15.677,15.682,15.687,15.692,15.697,15.702,15.707,15.712,15.718,15.723,15.729,15.734,15.739,15.744,15.749,15.754,15.759,15.764,15.769,15.774,15.78,15.785,15.79,15.795,15.8,15.804,15.808,15.813,15.817,15.822,15.828,15.833,15.838,15.842,15.847,15.851,15.855,15.859,15.863,15.867,15.871,15.876,15.88,15.885,15.89,15.894],"dead":0.0578,"loss":0.0777},"log from 14.3, clamp 100":{"scale":[14.6521,16.0339,17.4948,18.8313,20.0859,21.2696,22.379,23.4406,24.4318,25.2616,26.1873,26.9453,27.6952,28.2625,29.0306,29.872,30.543,31.1768,31.749,32.1373],"val":[0.4792,0.6518,0.6987,0.7152,0.7285,0.7338,0.7458,0.7442,0.7588,0.7562,0.7535,0.759,0.7543,0.749,0.7723,0.7765,0.783,0.7913,0.7543,0.7738],"test":0.7807,"sd":0.0038,"steps":[14.271,14.17,14.132,14.143,14.173,14.188,14.19,14.206,14.232,14.287,14.324,14.388,14.452,14.51,14.586,14.69,14.794,14.934,15.027,15.116,15.231,15.34,15.462,15.587,15.692,15.8,15.941,16.102,16.26,16.383,16.498,16.605,16.748,16.858,16.948,17.038,17.147,17.268,17.401,17.532,17.657,17.787,17.866,17.978,18.084,18.183,18.285,18.375,18.466,18.555,18.643,18.762,18.919,19.042,19.147,19.243,19.352,19.482,19.594,19.692,19.78,19.808,19.877,19.972,20.078,20.206,20.322,20.427,20.555,20.676,20.776,20.859,20.937,21.019,21.11,21.21,21.309,21.446,21.57,21.67,21.78,21.917,22.013,22.062,22.115,22.124,22.173,22.218,22.269,22.35,22.472,22.599,22.726,22.843,22.904,22.967,22.98,22.99,23.038,23.121,23.19,23.266,23.392,23.5,23.589,23.696,23.77,23.855,23.951,24.059,24.14,24.185,24.249,24.343,24.466,24.573,24.648,24.682,24.723,24.778,24.832,24.897,24.992,25.053,25.126,25.218,25.294,25.416,25.519,25.588,25.657,25.743,25.834,25.921,25.971,25.987,26.035,26.111,26.2,26.295,26.324,26.366,26.446,26.532,26.625,26.667,26.722,26.785,26.801,26.824,26.859,26.918,26.982,27.052,27.137,27.204,27.284,27.347,27.391,27.463,27.522,27.576,27.641,27.677,27.744,27.793,27.815,27.868,27.936,28.024,28.018,27.943,27.931,27.965,28.019,28.074,28.154,28.258,28.383,28.486,28.537,28.575,28.654,28.731,28.781,28.829,28.88,28.938,29.002,29.023,29.088,29.192,29.309,29.412,29.503,29.612,29.7,29.798,29.864,29.876,29.888,29.863,29.869,29.914,29.976,30.039,30.091,30.123,30.138,30.235,30.311,30.378,30.425,30.466,30.56,30.659,30.727,30.752,30.776,30.795,30.864,30.95,31.06,31.142,31.202,31.221,31.26,31.344,31.39,31.418,31.477,31.529,31.572,31.62,31.683,31.75,31.74,31.734,31.752,31.769,31.788,31.854,31.969,32.077,32.147,32.228,32.32,32.352,32.346,32.368],"dead":0.4497,"loss":0.1264},"direct from 1":{"scale":[1.1424,1.2847,1.4245,1.5603,1.6935,1.8236,1.9517,2.0775,2.2019,2.3245,2.4447,2.5632,2.6803,2.7956,2.9087,3.0207,3.1308,3.2395,3.3469,3.4529],"val":[0.3142,0.4802,0.497,0.5542,0.5457,0.5532,0.5487,0.5613,0.5793,0.5763,0.5765,0.5815,0.6005,0.5915,0.6077,0.6167,0.6155,0.6205,0.6255,0.6268],"test":0.6345,"sd":0.0084,"steps":[1.001,1.01,1.02,1.032,1.044,1.056,1.067,1.079,1.091,1.103,1.115,1.127,1.139,1.15,1.162,1.173,1.184,1.196,1.207,1.219,1.23,1.241,1.252,1.263,1.274,1.285,1.297,1.308,1.319,1.331,1.342,1.353,1.365,1.376,1.387,1.398,1.409,1.42,1.431,1.442,1.453,1.464,1.475,1.486,1.497,1.508,1.519,1.53,1.541,1.551,1.562,1.573,1.584,1.595,1.605,1.616,1.627,1.638,1.648,1.659,1.67,1.68,1.69,1.701,1.712,1.722,1.733,1.743,1.753,1.764,1.774,1.785,1.795,1.805,1.816,1.826,1.836,1.847,1.857,1.867,1.878,1.888,1.898,1.909,1.919,1.929,1.939,1.949,1.959,1.969,1.98,1.99,2.0,2.01,2.02,2.03,2.04,2.05,2.06,2.07,2.08,2.09,2.1,2.11,2.12,2.13,2.14,2.15,2.16,2.17,2.18,2.19,2.2,2.21,2.219,2.229,2.239,2.249,2.259,2.269,2.279,2.289,2.298,2.308,2.318,2.328,2.338,2.347,2.357,2.367,2.377,2.386,2.396,2.406,2.415,2.425,2.434,2.444,2.454,2.463,2.473,2.482,2.492,2.501,2.511,2.521,2.53,2.54,2.549,2.558,2.567,2.577,2.586,2.596,2.605,2.615,2.624,2.634,2.643,2.652,2.662,2.671,2.68,2.69,2.699,2.708,2.718,2.727,2.736,2.745,2.755,2.764,2.773,2.782,2.791,2.8,2.809,2.819,2.828,2.837,2.846,2.855,2.864,2.873,2.882,2.891,2.9,2.909,2.918,2.927,2.936,2.945,2.954,2.963,2.972,2.981,2.99,2.999,3.008,3.017,3.026,3.035,3.043,3.052,3.061,3.07,3.078,3.087,3.096,3.105,3.114,3.122,3.131,3.14,3.148,3.157,3.166,3.174,3.183,3.192,3.201,3.209,3.218,3.227,3.235,3.244,3.253,3.261,3.27,3.279,3.287,3.296,3.305,3.313,3.322,3.33,3.339,3.347,3.356,3.364,3.373,3.381,3.39,3.399,3.407,3.415,3.424,3.432,3.441,3.449],"dead":0.0,"loss":1.564},"log from 1, clamp 100":{"scale":[1.1575,1.3505,1.5835,1.8618,2.1939,2.5856,3.0442,3.5657,4.1411,4.7521,5.381,6.0066,6.6135,7.1899,7.7355,8.2436,8.7188,9.1651,9.5944,10.0006],"val":[0.3157,0.4787,0.5113,0.547,0.5677,0.5773,0.6103,0.618,0.63,0.6682,0.6782,0.6933,0.7333,0.741,0.7485,0.7538,0.7575,0.771,0.777,0.7748],"test":0.7715,"sd":0.0036,"steps":[1.001,1.01,1.021,1.033,1.045,1.058,1.071,1.084,1.097,1.111,1.125,1.139,1.153,1.167,1.181,1.196,1.21,1.226,1.241,1.256,1.272,1.287,1.303,1.319,1.335,1.351,1.369,1.386,1.404,1.423,1.441,1.46,1.478,1.497,1.517,1.536,1.556,1.576,1.597,1.617,1.639,1.66,1.682,1.704,1.726,1.749,1.772,1.795,1.819,1.843,1.867,1.892,1.917,1.943,1.969,1.995,2.022,2.049,2.076,2.104,2.131,2.159,2.188,2.217,2.246,2.277,2.307,2.338,2.369,2.4,2.432,2.464,2.497,2.529,2.563,2.597,2.631,2.666,2.701,2.737,2.774,2.811,2.848,2.886,2.924,2.961,2.999,3.038,3.077,3.117,3.158,3.199,3.24,3.282,3.324,3.367,3.409,3.452,3.495,3.539,3.583,3.626,3.671,3.716,3.762,3.808,3.855,3.902,3.948,3.995,4.042,4.089,4.137,4.186,4.234,4.283,4.333,4.383,4.432,4.482,4.53,4.58,4.63,4.679,4.729,4.78,4.83,4.882,4.932,4.983,5.033,5.085,5.136,5.186,5.236,5.287,5.337,5.387,5.438,5.488,5.538,5.588,5.638,5.688,5.739,5.789,5.84,5.89,5.939,5.987,6.037,6.087,6.138,6.188,6.237,6.286,6.336,6.384,6.433,6.481,6.528,6.576,6.624,6.672,6.719,6.764,6.81,6.857,6.904,6.95,6.995,7.04,7.085,7.13,7.173,7.217,7.262,7.306,7.349,7.392,7.435,7.478,7.52,7.563,7.606,7.649,7.691,7.731,7.771,7.812,7.853,7.895,7.937,7.978,8.019,8.059,8.097,8.136,8.176,8.215,8.253,8.291,8.329,8.366,8.404,8.442,8.48,8.517,8.553,8.589,8.627,8.665,8.701,8.736,8.771,8.806,8.841,8.877,8.912,8.947,8.981,9.015,9.05,9.084,9.117,9.15,9.184,9.219,9.253,9.285,9.318,9.352,9.385,9.418,9.452,9.484,9.514,9.545,9.577,9.609,9.642,9.673,9.704,9.736,9.767,9.798,9.829,9.859,9.888,9.917],"dead":0.0,"loss":0.2264}},"small":{"1k msgs, clamp None":{"loss":[4.1918,3.8329,3.3538,2.751,2.2169,1.8001,1.4099,1.1196,0.907,0.7187,0.5131,0.4289,0.3682,0.3105,0.2553,0.25,0.2209,0.1887,0.1906,0.1227,0.1229,0.0941,0.093,0.0973,0.0792,0.0731,0.0954,0.0749,0.0765,0.0854,0.0816,0.0705,0.0777,0.0992,0.0475,0.0288,0.0285,0.0299,0.0392,0.0682,0.0471,0.0413,0.0336,0.0335,0.0288,0.028,0.0228,0.0232,0.0348,0.0452,0.0334,0.0477,0.0581,0.0352,0.0246,0.0257,0.0339,0.0618,0.0493,0.0285,0.0437,0.0365,0.0372,0.0277,0.0354,0.0311,0.0233,0.0201,0.0278,0.0312,0.0406,0.0769,0.0594,0.0401,0.0229,0.0176,0.0177,0.0174,0.0118,0.0104,0.0198,0.0118,0.0088,0.0059,0.0177,0.0144,0.0086,0.0223,0.0213,0.0158,0.0143,0.0187,0.0329,0.0499,0.0251,0.0106,0.0047,0.0022,0.0045,0.0078,0.0108,0.0415,0.0486,0.0203,0.0065,0.0023,0.0013,0.0009,0.0013,0.0007,0.0018,0.0046,0.0063,0.0289,0.0198,0.0095,0.0059,0.0057,0.0044,0.0044,0.0041,0.0103,0.0454,0.0313,0.0113,0.003,0.0023,0.0015,0.0046,0.004,0.0053,0.0106,0.0098,0.0033,0.0036,0.0038,0.0019,0.0022,0.002,0.0011,0.0006,0.0007,0.0025,0.0025,0.0044,0.0023,0.001,0.0003,0.0007,0.0003,0.0002,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0001,0.0,0.0001,0.0001,0.0001,0.0001,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"val":[0.0315,0.0602,0.1325,0.1688,0.2547,0.312,0.3413,0.3532,0.3768,0.437,0.437,0.4568,0.47,0.471,0.4672,0.4933,0.4858,0.4858,0.5183,0.5233,0.5193,0.4972,0.4933,0.504,0.5395,0.4973,0.5022,0.519,0.539,0.5133,0.5233,0.5088,0.522,0.533,0.5425,0.5537,0.5455,0.5415,0.534,0.5382,0.5302,0.5342,0.5353,0.5457,0.5408,0.5355,0.5525,0.5375,0.5078,0.5397,0.5268,0.5187,0.5477,0.5245,0.5443,0.5233,0.5452,0.5193,0.5495,0.5148,0.5377,0.5132,0.532,0.5443,0.5255,0.5298,0.5453,0.5358,0.5313,0.538,0.5123,0.5082,0.5267,0.5282,0.5428,0.5415,0.5568,0.5605,0.5715,0.5707,0.5587,0.5748,0.578,0.5588,0.5572,0.5655,0.56,0.5542,0.552,0.5608,0.5667,0.5632,0.5305,0.5465,0.5595,0.5695,0.5747,0.584,0.5913,0.567,0.5677,0.5377,0.5655,0.5812,0.5755,0.5823,0.5912,0.5903,0.5858,0.5947,0.5918,0.5738,0.5732,0.564,0.5697,0.5868,0.5832,0.5915,0.5887,0.5752,0.5862,0.5735,0.546,0.5733,0.588,0.595,0.5892,0.5948,0.5752,0.587,0.5773,0.5712,0.585,0.5937,0.586,0.5837,0.5867,0.594,0.5887,0.5955,0.5942,0.5913,0.593,0.5872,0.5945,0.588,0.5945,0.5932,0.5957,0.6015,0.6015,0.6022,0.6032,0.603,0.6032,0.6038,0.6038,0.6043,0.6045,0.605,0.6062,0.606,0.606,0.6062,0.6065,0.607,0.6075,0.607,0.6065,0.6072,0.607,0.6063,0.6063,0.6068,0.6055,0.6063,0.6068,0.607,0.6082,0.6085,0.6087,0.6092,0.6093,0.609,0.6095,0.6093,0.6088,0.6095,0.6097,0.6097,0.6097,0.609,0.6087,0.6097,0.6097,0.6098,0.6108,0.611,0.6102,0.6105,0.609,0.61,0.6097,0.6092,0.6092,0.61,0.61,0.609,0.6095,0.6095,0.6098,0.6098,0.6093,0.6098,0.6097,0.6095,0.6098,0.6097,0.6097,0.6097,0.61,0.61,0.6097,0.6093,0.6093,0.6098,0.6097,0.61,0.6102,0.6103,0.6107,0.6107,0.6098,0.611,0.6107,0.6113,0.6113,0.6112,0.6107,0.6108,0.611,0.6118,0.6123,0.6117,0.6122,0.6122,0.6125,0.6127,0.6125,0.6123,0.6122,0.612,0.612,0.612,0.6123,0.6118,0.6123,0.6123,0.6125,0.6127,0.6127,0.6122,0.612,0.612,0.6122,0.6123,0.6122,0.6127,0.6122,0.6128,0.6125,0.6117,0.612,0.6122,0.6125,0.6127,0.612,0.6123,0.6123,0.6123,0.613,0.6122,0.6123,0.611,0.6112,0.6113,0.6113,0.6118,0.6113,0.6117,0.6118,0.6117,0.6118,0.6118,0.6117,0.6117,0.612,0.6118,0.6117,0.6117],"scale":[11.031,11.3003,12.0483,13.4297,16.2454,18.5551,21.5205,24.132,25.9989,28.4019,31.4398,33.7535,34.6896,35.5108,37.1845,36.4212,37.515,38.728,38.4642,40.2714,42.092,43.9978,44.8572,44.6468,44.6749,45.5906,44.837,45.2236,45.7044,44.3812,43.8605,44.4504,44.0725,42.8148,44.7724,47.2998,47.936,48.4084,48.5175,46.9316,46.9226,47.3359,47.9565,48.178,48.356,49.0649,49.5751,49.7399,48.5711,47.2781,47.2587,47.2166,46.4744,47.2863,48.8787,49.9192,49.8706,47.8776,47.038,47.807,45.7257,46.1392,47.399,48.8148,48.6726,48.4963,47.749,48.217,48.1467,47.737,46.1147,42.4967,42.3018,43.9561,46.4799,47.9123,48.9572,48.4761,48.6133,49.1325,47.696,47.743,48.2897,48.8202,47.1654,46.1356,46.0097,45.5636,45.0625,46.0503,46.2279,45.8314,44.4613,42.1031,44.0752,46.0871,47.6983,48.4141,48.1342,47.6344,47.1455,43.4373,40.7153,42.4371,44.1887,45.7092,46.4031,46.5893,46.2407,45.9526,45.7861,45.0695,44.6386,42.0473,39.9187,41.0231,42.4718,43.311,43.5883,43.6154,43.591,42.687,37.9899,36.8182,39.6591,41.8945,42.6149,42.7001,42.4115,42.2765,41.7361,40.2898,39.1892,39.7791,40.0157,40.3721,40.9044,41.3787,41.5985,41.7984,41.9069,41.8703,41.313,40.7104,39.7289,39.5376,39.5797,39.6198,39.6004,39.6207,39.5684,39.4153,39.2303,39.0368,38.8536,38.6695,38.4869,38.3072,38.1502,37.9956,37.8385,37.6744,37.5287,37.4101,37.2972,37.1878,37.0767,36.9639,36.8586,36.7565,36.6512,36.5613,36.5188,36.4698,36.4104,36.3206,36.2473,36.1731,36.1315,36.0854,36.0382,35.9735,35.912,35.8724,35.8394,35.7915,35.7281,35.6915,35.6599,35.6383,35.6019,35.552,35.5192,35.4901,35.4745,35.4599,35.4546,35.4314,35.4315,35.41,35.4027,35.3799,35.3477,35.3238,35.3182,35.2838,35.2554,35.2289,35.2061,35.1978,35.1979,35.2043,35.1859,35.1676,35.1542,35.1409,35.1265,35.1015,35.087,35.0756,35.0615,35.07,35.0622,35.0381,35.0211,35.0167,35.0149,34.9958,35.0066,35.0343,35.0404,35.0344,35.0235,35.0091,34.9806,34.978,34.9811,34.9684,34.9644,34.9653,34.9711,34.9622,34.9458,34.9451,34.9594,34.9601,34.9627,34.967,34.971,34.9695,34.9582,34.9302,34.9299,34.9304,34.9164,34.9075,34.9142,34.9168,34.9149,34.9173,34.9236,34.9092,34.9046,34.8937,34.9112,34.9149,34.9297,34.9368,34.9272,34.9429,34.9364,34.9329,34.9285,34.9303,34.9263,34.9097,34.8915,34.8912,34.8906,34.9038,34.923,34.9263,34.9295,34.9324,34.9449,34.9471,34.9457,34.9323,34.9356,34.9409,34.956,34.957,34.9697,34.9732,34.9587,34.9619,34.9702,34.9733,34.9807,34.9882],"dead":[0.0,0.0,0.0,0.0,0.0003,0.0013,0.0077,0.0187,0.0367,0.0587,0.089,0.1613,0.1857,0.1887,0.2513,0.2607,0.2647,0.3217,0.3483,0.4053,0.462,0.4977,0.568,0.5547,0.5537,0.5683,0.5623,0.5727,0.596,0.598,0.5623,0.5893,0.597,0.582,0.6093,0.7103,0.77,0.7507,0.7633,0.7187,0.7077,0.6847,0.7363,0.7487,0.7513,0.7527,0.7927,0.7887,0.7733,0.7197,0.706,0.7043,0.688,0.7313,0.7677,0.804,0.786,0.7473,0.7187,0.747,0.7353,0.7217,0.7307,0.767,0.779,0.7737,0.7913,0.824,0.789,0.7817,0.778,0.6807,0.6117,0.6813,0.7383,0.8033,0.8307,0.865,0.878,0.8847,0.8597,0.867,0.893,0.901,0.8883,0.877,0.868,0.8307,0.8303,0.8603,0.8623,0.87,0.837,0.766,0.8003,0.8697,0.9017,0.935,0.934,0.9187,0.8997,0.8633,0.752,0.794,0.8793,0.9053,0.935,0.9507,0.956,0.9587,0.948,0.941,0.9257,0.896,0.8277,0.8527,0.9013,0.9083,0.937,0.9337,0.937,0.92,0.863,0.7753,0.8277,0.9183,0.9407,0.943,0.9397,0.9327,0.9387,0.9207,0.9057,0.9173,0.9323,0.922,0.9377,0.943,0.946,0.9503,0.96,0.9603,0.96,0.9557,0.948,0.9417,0.9577,0.9563,0.9583,0.9697,0.9707,0.9727,0.9763,0.974,0.979,0.975,0.9817,0.9767,0.975,0.9747,0.981,0.978,0.9793,0.979,0.981,0.9773,0.9777,0.9763,0.9757,0.98,0.9803,0.9793,0.975,0.9793,0.9803,0.98,0.9887,0.985,0.978,0.9797,0.982,0.9863,0.9833,0.983,0.9827,0.9827,0.988,0.9833,0.9817,0.984,0.985,0.9877,0.9847,0.9877,0.9873,0.9877,0.984,0.9883,0.9867,0.989,0.9853,0.9877,0.9887,0.9903,0.9877,0.993,0.9897,0.9917,0.9887,0.991,0.9883,0.989,0.993,0.991,0.993,0.993,0.99,0.9947,0.9937,0.9913,0.994,0.993,0.992,0.995,0.9953,0.994,0.996,0.995,0.9953,0.996,0.997,0.995,0.995,0.9957,0.9967,0.9967,0.9957,0.995,0.9973,0.9967,0.9953,0.9983,0.9977,0.9973,0.9957,0.9973,0.997,0.9987,0.998,0.997,0.9987,0.999,0.997,0.9983,0.999,0.9987,0.9987,0.9983,0.9977,0.9977,0.998,0.9993,0.9987,0.9987,0.9997,0.999,0.9987,0.999,0.9983,0.999,0.9993,0.999,0.9997,0.998,0.999,0.9997,0.9997,0.9997,0.9997,1.0,0.999,0.9997,1.0,0.999,0.9993,0.999,0.999,0.9997,0.9997,0.9997,0.9993,0.9997,0.9997,1.0,0.9997,0.9993,1.0,0.9993,0.999,0.9997]}},"ceiling":{"log, scale lr 0.03, clamp None":{"test":0.7803,"sd":0.0022,"scale":[19.0134,25.164,25.8537,27.9055,28.5352,31.943,31.8128,33.2643,31.974,35.1103,36.6692,33.9222,37.4299,37.6982,39.5762,39.4499,38.7231,40.0406,40.8049,40.7847],"dead":0.5267},"log, scale lr 0.03, clamp 100":{"test":0.7803,"sd":0.0022,"scale":[19.0134,25.164,25.8537,27.9055,28.5352,31.943,31.8128,33.2643,31.974,35.1103,36.6692,33.9222,37.4299,37.6982,39.5762,39.4499,38.7231,40.0406,40.8049,40.7847],"dead":0.5267},"log, scale lr 0.03, clamp 20":{"test":0.8114,"sd":0.0037,"scale":[18.814,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0],"dead":0.1747},"log, scale lr 0.3, clamp None":{"test":0.7832,"sd":0.0088,"scale":[20.4471,23.3791,26.1087,27.0398,27.3145,32.3516,29.7457,33.493,37.6444,34.6264,34.147,36.8413,35.4,37.1037,38.9097,36.5485,40.8204,43.4498,41.2735,42.2832],"dead":0.5069},"log, scale lr 0.3, clamp 100":{"test":0.7832,"sd":0.0088,"scale":[20.4471,23.3791,26.1087,27.0398,27.3145,32.3516,29.7457,33.493,37.6444,34.6264,34.147,36.8413,35.4,37.1037,38.9097,36.5485,40.8204,43.4498,41.2735,42.2832],"dead":0.5069},"log, scale lr 0.3, clamp 20":{"test":0.7965,"sd":0.0072,"scale":[19.0615,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0,20.0],"dead":0.1965}},"fig":{"msg":{"text":"The exchange rate seems off on this transaction","ids":[785,9289,4379,4977,1007,389,419,7745],"pieces":["The"," exchange"," rate"," seems"," off"," on"," this"," transaction"],"vec":[-1.141,-8.125,-1.195,-7.719,-3.109],"norm":94.3,"head":[0.324,-0.73,-0.265,1.629,-1.25],"hnorm":22.43,"unit":[0.014,-0.033,-0.012,0.073,-0.056]},"intent":{"text":"card_payment_wrong_exchange_rate","ids":[4951,26696,75198,59212,9246],"pieces":["card","_payment","_wrong","_exchange","_rate"],"vec":[0.12,24.375,-1.305,-37.75,-0.77],"norm":103.3,"head":[4.432,2.372,2.859,4.536,-3.508],"hnorm":74.97,"unit":[0.059,0.032,0.038,0.06,-0.047]},"scores":[{"name":"card_payment_wrong_exchange_rate","cos":0.66,"logit":6.6,"p":0.4366,"truth":true},{"name":"wrong_exchange_rate_for_cash_withdrawal","cos":0.628,"logit":6.28,"p":0.3164,"truth":false},{"name":"cancel_transfer","cos":0.501,"logit":5.01,"p":0.0895,"truth":false},{"name":"pending_transfer","cos":0.393,"logit":3.93,"p":0.0304,"truth":false},{"name":"exchange_charge","cos":0.346,"logit":3.46,"p":0.019,"truth":false},{"name":"exchange_via_app","cos":0.344,"logit":3.44,"p":0.0185,"truth":false}],"scores_last":{"name":"top_up_limits","cos":-0.443,"logit":-4.43,"p":7.13e-06},"all":[["card_payment_wrong_exchange_rate",0.6597],["wrong_exchange_rate_for_cash_withdrawal",0.6276],["cancel_transfer",0.5013],["pending_transfer",0.3932],["exchange_charge",0.3462],["exchange_via_app",0.3437],["balance_not_updated_after_bank_transfer",0.2862],["transfer_fee_charged",0.2817],["get_disposable_virtual_card",0.2635],["failed_transfer",0.2623],["transfer_timing",0.2024],["transfer_into_account",0.1935],["getting_virtual_card",0.1859],["declined_transfer",0.1674],["activate_my_card",0.1531],["change_pin",0.1467],["top_up_by_bank_transfer_charge",0.1429],["exchange_rate",0.1405],["card_delivery_estimate",0.1175],["verify_top_up",0.1155],["card_linking",0.1099],["request_refund",0.0983],["contactless_not_working",0.0885],["automatic_top_up",0.0818],["virtual_card_not_working",0.0546],["edit_personal_details",0.0442],["card_about_to_expire",0.0426],["compromised_card",0.0381],["why_verify_identity",0.033],["direct_debit_payment_not_recognised",0.0254],["apple_pay_or_google_pay",0.0133],["get_physical_card",0.0011],["lost_or_stolen_phone",0.0001],["reverted_card_payment?",-0.0121],["order_physical_card",-0.0125],["unable_to_verify_identity",-0.0137],["terminate_account",-0.0216],["wrong_amount_of_cash_received",-0.0301],["receiving_money",-0.0366],["passcode_forgotten",-0.0391],["country_support",-0.053],["top_up_by_card_charge",-0.0534],["visa_or_mastercard",-0.0545],["beneficiary_not_allowed",-0.0589],["disposable_card_limits",-0.0624],["topping_up_by_card",-0.0665],["pending_card_payment",-0.0698],["transfer_not_received_by_recipient",-0.0704],["pin_blocked",-0.0887],["fiat_currency_support",-0.089],["card_acceptance",-0.0912],["lost_or_stolen_card",-0.0934],["pending_top_up",-0.0961],["supported_cards_and_currencies",-0.1034],["card_arrival",-0.1058],["card_payment_not_recognised",-0.114],["transaction_charged_twice",-0.1178],["verify_my_identity",-0.1261],["pending_cash_withdrawal",-0.1279],["cash_withdrawal_charge",-0.1339],["Refund_not_showing_up",-0.14],["card_payment_fee_charged",-0.1477],["atm_support",-0.1548],["age_limit",-0.1589],["card_not_working",-0.1724],["top_up_reverted",-0.1891],["getting_spare_card",-0.2127],["balance_not_updated_after_cheque_or_cash_deposit",-0.2253],["top_up_failed",-0.2597],["declined_card_payment",-0.2597],["top_up_by_cash_or_cheque",-0.2643],["verify_source_of_funds",-0.2656],["extra_charge_on_statement",-0.2691],["card_swallowed",-0.2823],["declined_cash_withdrawal",-0.2861],["cash_withdrawal_not_recognised",-0.3061],["top_up_limits",-0.4425]],"truth_name":"card_payment_wrong_exchange_rate","dot_terms":[[0.014,0.059],[-0.033,0.032],[-0.012,0.038]],"cos_truth":0.6597,"p_truth":0.4366,"loss":0.829,"batch":{"msgs":["i havent got my card","Why is my exchange rate wrong?","My card is missing.","Do exchanges cost more?","My PIN was blocked."],"intents":["card_arrival","card_payment_wrong_exchange_rate","lost_or_stolen_card","exchange_charge","pin_blocked"],"logits":[[7.8,-0.4,5.3,1.5,0.7],[-0.5,8.0,-1.3,2.8,-1.6],[3.4,-1.3,9.6,1.8,2.6],[0.6,0.8,0.9,8.6,0.7],[-1.2,-1.4,3.4,1.7,9.5]],"p":[0.9151,0.9944,0.9966,0.9984,0.9973],"col_p":[0.9862,0.9988,0.9836,0.9942,0.9987],"logits_full":[[7.752,-0.418,5.34,1.476,0.749],[-0.507,7.993,-1.292,2.754,-1.575],[3.391,-1.326,9.583,1.772,2.621],[0.612,0.807,0.928,8.578,0.663],[-1.156,-1.377,3.443,1.657,9.524]],"row_loss":[0.0887,0.0057,0.0034,0.0016,0.0027],"col_loss":[0.0139,0.0012,0.0166,0.0059,0.0013],"m2a":0.0204,"a2m":0.0078,"total":0.0141}}};
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt = (v, d = 1) => (v * 100).toFixed(d) + '%';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+
+/* ---------- generic line chart ---------- */
+function line(el, series, o) {
+  const box = $(el);
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  const tip = document.createElement('div'); tip.className = 'tip';
+  box.append(svg, tip);
+  function draw() {
+    const W = box.clientWidth || 400, H = o.h || 260, m = {l: 46, r: o.r ?? 112, t: 10, b: 34};
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+    const xs = series.flatMap(s => s.x), ys = series.flatMap(s => s.y).concat(o.y0 ?? []);
+    const xmin = o.xmin ?? Math.min(...xs), xmax = o.xmax ?? Math.max(...xs);
+    const ymin = o.ymin ?? Math.min(...ys), ymax = o.ymax ?? Math.max(...ys);
+    const lx = o.logx ? v => Math.log10(v) : v => v;
+    const X = v => m.l + (lx(v) - lx(xmin)) / (lx(xmax) - lx(xmin)) * (W - m.l - m.r);
+    const Y = v => H - m.b - (v - ymin) / (ymax - ymin) * (H - m.t - m.b);
+    let g = '<g class="ax">';
+    (o.yt || []).forEach(v => { g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke-dasharray="2 4"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${o.yf ? o.yf(v) : v}</text>`; });
+    (o.xt || []).forEach(v => { g += `<text x="${X(v)}" y="${H - m.b + 20}" text-anchor="middle">${v}</text>`; });
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}"/>`;
+    if (o.xl) g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 2}" text-anchor="middle">${o.xl}</text>`;
+    g += '</g>';
+    series.forEach(s => {
+      const col = `var(${s.c})`;
+      const d = s.x.map((x, i) => (i ? 'L' : 'M') + X(x).toFixed(1) + ',' + Y(s.y[i]).toFixed(1)).join('');
+      if (s.err) s.x.forEach((x, i) => { g += `<line x1="${X(x)}" x2="${X(x)}" y1="${Y(s.y[i] - s.err[i])}" y2="${Y(s.y[i] + s.err[i])}" style="stroke:${col}" stroke-width="2" opacity=".55"/>`; });
+      g += `<path d="${d}" style="fill:none;stroke:${col}" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>`;
+      if (s.dots) s.x.forEach((x, i) => { g += `<circle cx="${X(x)}" cy="${Y(s.y[i])}" r="4.5" style="fill:${col};stroke:var(--bg)" stroke-width="2"/>`; });
+      const li = s.x.length - 1;
+      if (s.label) g += `<text x="${X(s.x[li]) + 8}" y="${Y(s.y[li]) + 4 + (s.dy || 0)}" style="fill:var(--ink);font:500 13px Helvetica,Arial,sans-serif">${s.label}</text>`;
+    });
+    (o.marks || []).forEach(k => { g += `<line x1="${X(k.x)}" x2="${X(k.x)}" y1="${m.t}" y2="${H - m.b}" style="stroke:var(--acc)" stroke-width="1.5" stroke-dasharray="4 4"/><text x="${X(k.x) + 6}" y="${m.t + 14 + (k.dy || 0)}" style="fill:var(--acc2);font:500 13px Helvetica,Arial,sans-serif">${k.t}</text>`; });
+    g += `<line id="${el}h" y1="${m.t}" y2="${H - m.b}" style="stroke:var(--mute)" stroke-width="1" opacity="0"/>`;
+    g += `<rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent" id="${el}r"/>`;
+    svg.innerHTML = g;
+    const r = svg.querySelector('#' + el + 'r'), hl = svg.querySelector('#' + el + 'h');
+    const move = ev => {
+      const b = svg.getBoundingClientRect(), px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - b.left;
+      const ref = series[0]; let bi = 0, bd = 1e9;
+      ref.x.forEach((x, i) => { const dd = Math.abs(X(x) - px); if (dd < bd) { bd = dd; bi = i; } });
+      const x = ref.x[bi];
+      hl.setAttribute('x1', X(x)); hl.setAttribute('x2', X(x)); hl.setAttribute('opacity', .6);
+      tip.innerHTML = `<b>${o.xn || 'x'} ${x}</b><br>` + series.map(s => { const j = s.x.indexOf(x); return j < 0 ? '' : `${esc(s.name || s.label)}: ${o.tf ? o.tf(s.y[j]) : s.y[j]}`; }).filter(Boolean).join('<br>');
+      tip.style.opacity = 1;
+      const tx = Math.min(Math.max(X(x) + 12, 0), W - 190); tip.style.left = tx + 'px'; tip.style.top = '6px';
+    };
+    r.addEventListener('mousemove', move); r.addEventListener('touchstart', move, {passive: true}); r.addEventListener('touchmove', move, {passive: true});
+    r.addEventListener('mouseleave', () => { tip.style.opacity = 0; hl.setAttribute('opacity', 0); });
+  }
+  const ro = new ResizeObserver(draw); ro.observe(box);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  new MutationObserver(draw).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+}
+const ep = n => Array.from({length: n}, (_, i) => i + 1);
+const pct = v => fmt(v);
+const acc = {yt: [0, .2, .4, .6, .8], yf: v => v * 100 + '%', ymin: 0, ymax: .9, tf: pct};
+
+/* c1: val curves for fixed 1 / 10 / 100 */
+line('c1', [
+  {x: ep(20), y: D.curves['fixed 10'], c: '--s1', label: 's = 10'},
+  {x: ep(20), y: D.curves['fixed 100'], c: '--s2', label: 's = 100'},
+  {x: ep(20), y: D.curves['fixed 1'], c: '--s3', label: 's = 1'}
+], {...acc, xt: [1, 5, 10, 15, 20], xl: 'epoch', xn: 'epoch', r: 64});
+
+/* c2: loss floor */
+const fx = []; for (let s = 0.5; s <= 8.001; s += 0.25) fx.push(+s.toFixed(2));
+line('c2', [{x: fx, y: fx.map(s => Math.log(1 + 63 * Math.exp(-2 * s))), c: '--s1', name: 'loss floor', label: ''}],
+  {yt: [0, 1, 2, 3], ymin: 0, ymax: 3.3, xt: [1, 2, 3, 4, 5, 6, 7, 8], xl: 'scale s', xn: 's =', tf: v => v.toFixed(3), r: 20, marks: [{x: 1, t: '2.25 at s = 1'}, {x: 3, t: '0.145 at s = 3', dy: 40}]});
+
+/* c3 sweep, c4 dead rows */
+const SW = D.sweep;
+line('c3', [{x: SW.map(r => r.s), y: SW.map(r => r.test), err: SW.map(r => r.sd), c: '--s1', dots: true, name: 'test accuracy', label: ''}],
+  {logx: true, xmin: 0.8, xmax: 380, ymin: .45, ymax: .88, yt: [.5, .6, .7, .8], yf: v => Math.round(v * 100) + '%', xt: [1, 3, 10, 30, 100, 300], xl: 'scale s (log)', xn: 's =', tf: pct, r: 20, marks: [{x: 10, t: '82.8%'}]});
+line('c4', [{x: SW.map(r => r.s), y: SW.map(r => r.dead), c: '--s2', dots: true, name: 'dead rows', label: ''}],
+  {logx: true, xmin: 0.8, xmax: 380, ymin: 0, ymax: .55, yt: [0, .1, .2, .3, .4, .5], yf: v => Math.round(v * 100) + '%', xt: [1, 3, 10, 30, 100, 300], xl: 'scale s (log)', xn: 's =', tf: pct, r: 20});
+
+/* c5 direct scale per epoch */
+const L = D.learn;
+line('c5', [
+  {x: ep(20), y: L['direct from 14.3'].scale, c: '--s1', label: 'from 14.3'},
+  {x: ep(20), y: L['direct from 1'].scale, c: '--s2', label: 'from 1'}
+], {ymin: 0, ymax: 18, yt: [0, 5, 10, 15], xt: [1, 5, 10, 15, 20], xl: 'epoch', xn: 'epoch', tf: v => v.toFixed(2), r: 84});
+
+/* table t1 */
+const T = [['1', 'direct', 'direct from 1'], ['1', 'log', 'log from 1, clamp 100'], ['14.3', 'direct', 'direct from 14.3'], ['14.3', 'log', 'log from 14.3, clamp 100']];
+$('t1').innerHTML = T.map(([s0, p, k]) => `<tr><td>${s0}</td><td>${p === 'log' ? 'θ = log s' : 's directly'}</td><td>${L[k].scale[19].toFixed(1)}</td><td>${fmt(L[k].test)} ± ${(L[k].sd * 100).toFixed(1)}</td></tr>`).join('');
+
+/* c6 per-step scale from 1 */
+const st = (k) => L[k].steps;
+const sx = n => Array.from({length: n}, (_, i) => i * 10);
+line('c6', [
+  {x: sx(st('log from 1, clamp 100').length), y: st('log from 1, clamp 100'), c: '--s1', label: 'log θ', name: 'log θ'},
+  {x: sx(st('direct from 1').length), y: st('direct from 1'), c: '--s2', label: 'direct', name: 'direct'}
+], {ymin: 0, ymax: 11, yt: [0, 2, 4, 6, 8, 10], xt: [0, 500, 1000, 1500, 2000, 2500], xl: 'training step', xn: 'step', tf: v => v.toFixed(2), r: 64, h: 230});
+
+/* c7 / c8 small-data run */
+const S = Object.values(D.small)[0];
+const e300 = ep(S.loss.length).filter(e => e === 1 || e % 5 === 0);
+const pick = a => e300.map(e => a[e - 1]);
+line('c7', [{x: e300, y: pick(S.loss), c: '--s2', name: 'train loss', label: ''}],
+  {ymin: 0, ymax: 4.3, yt: [0, 1, 2, 3, 4], xt: [1, 50, 100, 150, 200, 250, 300], xl: 'epoch', xn: 'epoch', tf: v => v.toFixed(4), r: 20, marks: [{x: 200, t: 'loss 0.0001, 99% rows dead'}]});
+line('c8', [{x: e300, y: pick(S.val), c: '--s1', name: 'validation accuracy', label: ''}],
+  {ymin: 0, ymax: .9, yt: [0, .2, .4, .6, .8], yf: v => v * 100 + '%', xt: [1, 50, 100, 150, 200, 250, 300], xl: 'epoch', xn: 'epoch', tf: pct, r: 20});
+
+
+/* c9 / c10: log vs direct from 14.3 */
+line('c9', [
+  {x: ep(20), y: L['log from 14.3, clamp 100'].scale, c: '--s2', label: 'log θ'},
+  {x: ep(20), y: L['direct from 14.3'].scale, c: '--s1', label: 'direct'}
+], {ymin: 0, ymax: 36, yt: [0, 10, 20, 30], xt: [1, 5, 10, 15, 20], xl: 'epoch', xn: 'epoch', tf: v => v.toFixed(1), r: 64});
+line('c10', [
+  {x: ep(20), y: L['direct from 14.3'].val, c: '--s1', label: 'direct', dy: -8},
+  {x: ep(20), y: L['log from 14.3, clamp 100'].val, c: '--s2', label: 'log θ', dy: 8}
+], {ymin: .4, ymax: .88, yt: [.4, .5, .6, .7, .8], yf: v => Math.round(v * 100) + '%', xt: [1, 5, 10, 15, 20], xl: 'epoch', xn: 'epoch', tf: pct, r: 64});
+/* c11: ceiling 20 vs none */
+line('c11', [
+  {x: ep(20), y: D.ceiling['log, scale lr 0.03, clamp None'].scale, c: '--s2', label: 'no ceiling'},
+  {x: ep(20), y: D.ceiling['log, scale lr 0.03, clamp 20'].scale, c: '--s1', label: 'ceiling 20'}
+], {ymin: 0, ymax: 45, yt: [0, 10, 20, 30, 40], xt: [1, 5, 10, 15, 20], xl: 'epoch', xn: 'epoch', tf: v => v.toFixed(1), r: 84});
+
+/* bars */
+function bars(el, rows, lo, hi) {
+  $(el).innerHTML = rows.map(r => `<div class="bar${r.hot ? ' hot' : ''}"><span>${r.t}<small>${r.s}</small></span><span class="tr"><span class="br" style="width:${((r.v - lo) / (hi - lo) * 100).toFixed(1)}%"></span></span><span class="v">${fmt(r.v)}</span></div>`).join('');
+}
+const C = D.ceiling;
+bars('b1', [
+  {t: 'No ceiling', s: 'lr 0.03 · ends at s = ' + C['log, scale lr 0.03, clamp None'].scale[19].toFixed(0), v: C['log, scale lr 0.03, clamp None'].test},
+  {t: 'Ceiling 100', s: 'lr 0.03 · never reached', v: C['log, scale lr 0.03, clamp 100'].test},
+  {t: 'Ceiling 20', s: 'lr 0.03 · held at 20', v: C['log, scale lr 0.03, clamp 20'].test, hot: true},
+  {t: 'No ceiling', s: 'lr 0.3 · ends at s = ' + C['log, scale lr 0.3, clamp None'].scale[19].toFixed(0), v: C['log, scale lr 0.3, clamp None'].test},
+  {t: 'Ceiling 20', s: 'lr 0.3 · held at 20', v: C['log, scale lr 0.3, clamp 20'].test, hot: true}
+], .70, .84);
+const fixed = k => SW.find(r => r.s === k).test;
+bars('b2', [
+  {t: 'No scale', s: 's = 1', v: fixed(1)},
+  {t: 'Learnable, direct', s: 'from 1, ends at 3.5', v: L['direct from 1'].test},
+  {t: 'Learnable, log', s: 'from 1, ends at 10', v: L['log from 1, clamp 100'].test},
+  {t: 'Log, ceiling 100', s: 'from 14.3, climbs to 32', v: L['log from 14.3, clamp 100'].test},
+  {t: 'Log, ceiling 20', s: 'from 14.3, held at 20', v: C['log, scale lr 0.03, clamp 20'].test, hot: true},
+  {t: 'Best swept constant', s: 's = 10, after 30 runs', v: fixed(10)}
+], .45, .86);
+
+/* animation: equal steps in θ vs in s */
+const an = $('an');
+let step = 0, timer = null;
+const N = 18;
+function anim() {
+  const x0 = 30, x1 = 530, sMax = 100;
+  const Xs = s => x0 + (s - 1) / (sMax - 1) * (x1 - x0);
+  const thStep = Math.log(100) / N, sStep = thStep;
+  let g = '';
+  [0, 1].forEach(row => {
+    const y = row ? 170 : 70;
+    g += `<line x1="${x0}" x2="${x1}" y1="${y}" y2="${y}" style="stroke:var(--rule)" stroke-width="2"/>`;
+    [1, 25, 50, 75, 100].forEach(v => { g += `<line x1="${Xs(v)}" x2="${Xs(v)}" y1="${y - 5}" y2="${y + 5}" style="stroke:var(--mute)"/><text x="${Xs(v)}" y="${y + 22}" text-anchor="middle">${v}</text>`; });
+  });
+  g += `<text x="${x0}" y="30" class="big">θ steps: s = e^(k·${thStep.toFixed(3)})</text>`;
+  g += `<text x="${x0}" y="132" class="big">direct steps: s = 1 + k·${sStep.toFixed(2)}</text>`;
+  for (let k = 0; k <= step; k++) {
+    const sl = Math.exp(k * thStep), sd = 1 + k * sStep;
+    const op = k === step ? 1 : 0.35;
+    g += `<circle cx="${Xs(sl)}" cy="70" r="${k === step ? 7 : 4}" style="fill:var(--s1)" opacity="${op}"/>`;
+    g += `<circle cx="${Xs(sd)}" cy="170" r="${k === step ? 7 : 4}" style="fill:var(--s2)" opacity="${op}"/>`;
+  }
+  const sl = Math.exp(step * thStep), sd = 1 + step * sStep;
+  g += `<text x="${x1}" y="30" text-anchor="end" class="big">s = ${sl.toFixed(1)}</text>`;
+  g += `<text x="${x1}" y="132" text-anchor="end" class="big">s = ${sd.toFixed(1)}</text>`;
+  an.innerHTML = g;
+  $('at').textContent = 'step ' + step + ' of ' + N;
+}
+function play() {
+  if (timer) { clearInterval(timer); timer = null; $('ap').textContent = 'Play'; return; }
+  if (step >= N) step = 0;
+  $('ap').textContent = 'Pause';
+  timer = setInterval(() => { step++; anim(); if (step >= N) { clearInterval(timer); timer = null; $('ap').textContent = 'Play'; } }, reduce ? 50 : 380);
+}
+$('ap').addEventListener('click', play);
+$('ar').addEventListener('click', () => { step = 0; anim(); });
+anim();
+new MutationObserver(anim).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+
+/* ---------- figures: pick, step-by-step flow, batch table ---------- */
+const G = D.fig;
+const nm = s => esc(s);
+const v5 = a => '[' + a.slice(0, 4).map(x => x.toFixed(3)).join(', ') + ', …, ' + a[4].toFixed(3) + ']';
+$('pkmsg').textContent = G.msg.text;
+const extra = ['card_arrival', 'age_limit', 'top_up_limits', 'lost_or_stolen_card', 'pin_blocked', 'refund_not_showing_up'];
+const pk = G.scores.map(r => r.name).concat(extra);
+$('pkint').innerHTML = pk.map(n => `<span class="chip${n === G.intent.text ? ' win' : ''}">${nm(n.replaceAll('_', ' '))}${n === G.intent.text ? ' ✓' : ''}</span>`).join('') + `<span class="chip more">+ ${77 - pk.length} more</span>`;
+
+const toks = o => `<div class="toks">${o.pieces.map((p, i) => `<span class="tk">${esc(p.replace(/^ /, '·'))}<i>${o.ids[i]}</i></span>`).join('')}</div>`;
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const mat = n => { let h = ''; for (let r = 0; r < n; r++) for (let c = 0; c < 24; c++) { const last = r === n - 1; const a = (0.18 + rnd() * 0.6).toFixed(2); h += `<span style="background:${last ? 'var(--acc)' : 'var(--s1)'};opacity:${last ? 0.55 + rnd() * 0.45 : a}"></span>`; } return `<div class="mat" style="grid-template-columns:repeat(24,minmax(0,1fr))">${h}</div>`; };
+const nn = (hc = 'var(--s1)') => {
+  const cols = [[7, '1024'], [5, '512'], [4, '256']], X = [40, 150, 260], H = 150;
+  const pts = cols.map(([k], ci) => Array.from({length: k}, (_, i) => [X[ci], 18 + (i + 0.5) * (H - 36) / k]));
+  let g = '';
+  for (let c = 0; c < 2; c++) pts[c].forEach(a => pts[c + 1].forEach(b => { g += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" style="stroke:var(--rule)" stroke-width="1"/>`; }));
+  pts.forEach((col, ci) => col.forEach(p => { g += `<circle cx="${p[0]}" cy="${p[1]}" r="6" style="fill:${ci === 2 ? 'var(--acc)' : hc}"/>`; }));
+  cols.forEach(([, l], ci) => { g += `<text x="${X[ci]}" y="${H + 6}" text-anchor="middle" style="fill:var(--mute);font:12px Helvetica,Arial,sans-serif">${l}</text>`; });
+  g += `<text x="95" y="12" text-anchor="middle" style="fill:var(--mute);font:11px Helvetica,Arial,sans-serif">Linear + ReLU</text><text x="205" y="12" text-anchor="middle" style="fill:var(--mute);font:11px Helvetica,Arial,sans-serif">Linear</text>`;
+  return `<svg class="nn" viewBox="0 0 300 165" role="img" aria-label="Network with layers of 1024, 512 and 256 units">${g}</svg>`;
+};
+const matT = pieces => {
+  const n = pieces.length;
+  const rows = pieces.map((p, r) => {
+    const last = r === n - 1; let cells = '';
+    for (let c = 0; c < 24; c++) { const a = (0.18 + rnd() * 0.6).toFixed(2); cells += `<span style="background:${last ? 'var(--acc)' : 'var(--s1)'};opacity:${last ? (0.55 + rnd() * 0.45).toFixed(2) : a}"></span>`; }
+    return `<div class="mrow${last ? ' keep' : ''}"><span class="ml">${esc(p.replace(/^ /, '·'))}</span><span class="mc">${cells}</span>${last ? '<span class="mk">← we keep this one</span>' : ''}</div>`;
+  }).join('');
+  return `<div class="matT">${rows}</div>`;
+};
+const nn2 = (inV, outV, hc) => {
+  const X = [118, 232, 346], ys = [44, 82, 120, 158, 232], dotY = 204;
+  let g = '';
+  for (let c = 0; c < 2; c++) ys.forEach(ya => ys.forEach(yb => { g += `<line x1="${X[c]}" y1="${ya}" x2="${X[c + 1]}" y2="${yb}" style="stroke:var(--rule)" stroke-width="1"/>`; }));
+  X.forEach((x, ci) => {
+    ys.forEach(y => { g += `<circle cx="${x}" cy="${y}" r="10" style="fill:${ci === 2 ? 'var(--acc)' : hc}"/>`; });
+    g += `<text x="${x}" y="${dotY}" text-anchor="middle" style="fill:var(--mute);font:20px Helvetica,Arial,sans-serif">⋮</text>`;
+  });
+  inV.forEach((v, i) => { g += `<text x="102" y="${ys[i] + 4}" text-anchor="end" style="fill:var(--ink);font:12px ui-monospace,Menlo,Consolas,monospace">${v.toFixed(3)}</text>`; });
+  outV.forEach((v, i) => { g += `<text x="362" y="${ys[i] + 4}" style="fill:var(--ink);font:12px ui-monospace,Menlo,Consolas,monospace">${v.toFixed(3)}</text>`; });
+  g += `<text x="118" y="18" text-anchor="middle" style="fill:var(--mute);font:12.5px Helvetica,Arial,sans-serif">1,024 neurons</text><text x="232" y="18" text-anchor="middle" style="fill:var(--mute);font:12.5px Helvetica,Arial,sans-serif">512 neurons</text><text x="346" y="18" text-anchor="middle" style="fill:var(--mute);font:12.5px Helvetica,Arial,sans-serif">256 neurons</text>`;
+  g += `<text x="175" y="272" text-anchor="middle" style="fill:var(--mute);font:12px Helvetica,Arial,sans-serif">Linear + ReLU</text><text x="289" y="272" text-anchor="middle" style="fill:var(--mute);font:12px Helvetica,Arial,sans-serif">Linear</text>`;
+  return `<svg class="nn2" viewBox="0 0 440 284" role="img" aria-label="Network drawn as columns of neurons: each input neuron holds one of the 1,024 numbers, each output neuron holds one of the 256 numbers">${g}</svg>`;
+};
+const lane = (t, body) => `<div class="lane"><div class="lt">${t}</div>${body}</div>`;
+const stp = (h, sub, a, b, hot) => `<div class="st${hot ? ' hot' : ''}"><h4>${h}<small>${sub}</small></h4>${lane('message', a)}${lane('each of the 77 intents', b)}</div>`;
+const one = (h, sub, body, hot) => `<div class="st one${hot ? ' hot' : ''}"><h4>${h}<small>${sub}</small></h4><div class="lane">${body}</div></div>`;
+const SC = G.scores, mx = SC[0].p;
+const scRows = SC.map(r => `<span class="n${r.truth ? ' win' : ''}">${nm(r.name.replaceAll('_', ' '))}</span><span class="num">${r.cos.toFixed(3)}</span><span class="num">${r.logit.toFixed(2)}</span><span class="pb"><span class="${r.truth ? 'win' : ''}" style="width:${(r.p / mx * 100).toFixed(1)}%"></span></span><span class="num">${(r.p * 100).toFixed(1)}%</span>`).join('')
+  + `<span class="n" style="color:var(--mute)">… 70 more …</span><span></span><span></span><span class="pb" style="visibility:hidden"></span><span></span>`
+  + `<span class="n">${nm(G.scores_last.name.replaceAll('_', ' '))}</span><span class="num">${G.scores_last.cos.toFixed(3)}</span><span class="num">${G.scores_last.logit.toFixed(2)}</span><span class="pb"><span style="width:0"></span></span><span class="num">${(G.scores_last.p * 100).toFixed(4)}%</span>`;
+$('flow').innerHTML = [
+  stp('Text', 'the raw input', `<div class="bubble" style="display:inline-block">${nm(G.msg.text)}</div>`, `<span class="chip">${nm(G.intent.text)}</span> <span class="note">and 76 other intent names, embedded the same way</span>`),
+  stp('Tokenizer', 'text → token ids', toks(G.msg) + `<div class="lt" style="margin-top:6px">${G.msg.ids.length} tokens · a dot (·) marks a leading space</div>`, toks(G.intent) + `<div class="lt" style="margin-top:6px">${G.intent.ids.length} tokens</div>`),
+  stp('Qwen3-0.6B', 'frozen · 28 layers · same weights for both', matT(G.msg.pieces) + `<div class="vec">[${G.msg.ids.length} tokens × 1024]: one vector per token</div><div class="lt" style="margin-top:4px">We keep only the <b style="color:var(--acc2)">last token's</b> vector, <code>${esc(G.msg.pieces[G.msg.pieces.length - 1].replace(/^ /, '·'))}</code>: it has read the whole text.</div>`, matT(G.intent.pieces) + `<div class="vec">[${G.intent.ids.length} tokens × 1024]</div><div class="lt" style="margin-top:4px">Same for every intent name: keep the last token, <code>${esc(G.intent.pieces[G.intent.pieces.length - 1])}</code>.</div>`),
+  stp('Last token', 'it has read the whole text', `<div class="vec">${v5(G.msg.vec)}</div><div class="lt" style="margin-top:4px">1,024 numbers · length √(x₁² + … + x₁₀₂₄²) = ${G.msg.norm}</div>`, `<div class="vec">${v5(G.intent.vec)}</div><div class="lt" style="margin-top:4px">1,024 numbers · length = ${G.intent.norm}</div>`),
+  stp('Projection head', 'trainable · two separate heads · 1024 → 512 → 256', `<div class="down">the last-token vector goes through the <span class="hbadge m">message head</span></div>` + nn2(G.msg.vec, G.msg.head, 'var(--s1)') + `<div class="lt">Each neuron holds one number, top to bottom. In: the 1,024 numbers of the vector (first four and the last shown). Out: 256 numbers, length = ${G.msg.hnorm}.</div>`, `<div class="down">the same kind of vector goes through the <span class="hbadge i">intent head</span>, a different network</div>` + nn2(G.intent.vec, G.intent.head, 'var(--s3)') + `<div class="lt">Same layout, separate weights. In: 1,024 numbers. Out: 256 numbers, length = ${G.intent.hnorm}.</div>`),
+  `<div class="st one" style="border-top:0;padding-top:0"><h4></h4><p class="note" style="margin:0"><b>Same Qwen, different heads.</b> The frozen Qwen above is one set of weights used for both sides. The two heads have the same shape but their own weights: the message head only ever sees messages and the intent head only ever sees intent names. They are trained together, and they are never shared.</p></div>`,
+  stp('L2 normalize', 'divide by its own length', `<div class="vec">${v5(G.msg.unit)}</div><div class="lt" style="margin-top:4px">length <b>1</b>: only the direction is left</div>`, `<div class="vec">${v5(G.intent.unit)}</div><div class="lt" style="margin-top:4px">all 77 stacked: a [77 × 256] table, computed once and cached</div>`)
+].join('');
+
+const B = G.batch;
+const shortI = n => esc(n.replaceAll('_', ' '));
+let bt = `<thead><tr><th class="rh">message ↓ · intent of pair →</th>${B.intents.map((n, j) => `<th>${j + 1}. ${shortI(n)}</th>`).join('')}<th>p(correct)</th><th>−log p</th></tr></thead><tbody>`;
+B.msgs.forEach((m, i) => {
+  bt += `<tr><th class="rh">${i + 1}. ${esc(m)}</th>` + B.logits[i].map((v, j) => v === null ? `<td class="mk" title="same intent as the diagonal: masked">−∞</td>` : `<td class="${i === j ? 'dg' : ''}">${v.toFixed(1)}</td>`).join('') + `<td class="out">${(B.p[i] * 100).toFixed(1)}%</td><td class="out">${B.row_loss[i].toFixed(4)}</td></tr>`;
+});
+bt += `<tr class="foot"><th class="rh" style="color:var(--mute);font-weight:400">column loss (intent picks message)</th>${B.col_loss.map(v => `<td>${v.toFixed(4)}</td>`).join('')}<td></td><td></td></tr></tbody>`;
+$('bt').innerHTML = bt;
+{
+  const f1 = v => v.toFixed(1).replace('-', '−'), list = a => a.slice(0, -1).map(f1).join(', ') + ' and ' + f1(a[a.length - 1]);
+  const f4 = v => v.toFixed(4), pc = v => (v * 100).toFixed(1) + '%', sum = a => a.reduce((x, y) => x + y, 0);
+  const col0 = B.logits_full.map(r => r[0]);
+  $('btrow').innerHTML = `<b>Where ${f4(B.m2a)} comes from (the rows).</b> Each row asks one question: <i>which of these five intents is mine?</i> Take row 1, "${esc(B.msgs[0])}". Its five scores are ${list(B.logits_full[0])}. Softmax turns them into five probabilities, and the one on the diagonal, its own intent <code>${shortI(B.intents[0])}</code>, is <b>${pc(B.p[0])}</b>. The loss for that row is −log(${B.p[0].toFixed(4)}) = <b>${f4(B.row_loss[0])}</b>, the number at the right end of row 1. Do the same for every row and you get ${B.row_loss.map(f4).join(', ')}. Add them up and divide by 5: ${f4(sum(B.row_loss))} ÷ 5 = <b>${f4(B.m2a)}</b>. That is the "mean of rows".`;
+  $('btcol').innerHTML = `<b>Where ${f4(B.a2m)} comes from (the columns).</b> The columns ask the same question from the other side: <i>which of these five messages is mine?</i> Take column 1, the intent <code>${shortI(B.intents[0])}</code>. Reading down it, the five scores are ${list(col0)}, one per message. Softmax down the column gives the right message, "${esc(B.msgs[0])}", <b>${pc(B.col_p[0])}</b>, so the loss is −log(${B.col_p[0].toFixed(4)}) = <b>${f4(B.col_loss[0])}</b>, the first number in the bottom row. The five column losses are ${B.col_loss.map(f4).join(', ')}, and they average to ${f4(sum(B.col_loss))} ÷ 5 = <b>${f4(B.a2m)}</b>.`;
+  $('btsum').innerHTML = `loss = ( mean of rows ${f4(B.m2a)} + mean of columns ${f4(B.a2m)} ) / 2 = <b>${f4(B.total)}</b>`;
+  $('btsmall').innerHTML = `These numbers are tiny because this model is already trained: in every row it puts ${pc(Math.min(...B.p))} to ${pc(Math.max(...B.p))} on the right intent. A badly wrong row would show up here as a big number, and that is what training pushes down.`;
+}
+
+/* ---------- explainers: L2, cosine, one row at many scales, cross-entropy ---------- */
+{
+  const svgL = $('l2svg');
+  const O = [150, 220], R = 70;
+  const pt = (ang, len) => [O[0] + Math.cos(ang * Math.PI / 180) * len, O[1] - Math.sin(ang * Math.PI / 180) * len];
+  const arr = (a, b, col, w, dash) => { const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), L = 11; const p1 = [b[0] - L * Math.cos(ang - .4), b[1] - L * Math.sin(ang - .4)], p2 = [b[0] - L * Math.cos(ang + .4), b[1] - L * Math.sin(ang + .4)];
+    return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" style="stroke:${col}" stroke-width="${w}" ${dash ? 'stroke-dasharray="5 5"' : ''}/><polygon points="${b} ${p1} ${p2}" style="fill:${col}"/>`; };
+  const am = 18, ai = am + 48.7;
+  let g = `<line x1="20" y1="${O[1]}" x2="410" y2="${O[1]}" style="stroke:var(--rule)"/><line x1="${O[0]}" y1="290" x2="${O[0]}" y2="10" style="stroke:var(--rule)"/>`;
+  g += `<circle cx="${O[0]}" cy="${O[1]}" r="${R}" style="fill:none;stroke:var(--mute)" stroke-dasharray="3 4"/>`;
+  g += `<text x="${O[0] - R - 4}" y="${O[1] + 16}" text-anchor="end">radius 1</text>`;
+  g += arr(O, pt(am, 3.4 * R), 'var(--s1)', 2.5, true) + arr(O, pt(ai, 2.6 * R), 'var(--s3)', 2.5, true);
+  g += arr(O, pt(am, R), 'var(--s1)', 4) + arr(O, pt(ai, R), 'var(--s3)', 4);
+  const tm = pt(am, 3.4 * R), ti = pt(ai, 2.6 * R);
+  g += `<text x="${tm[0] - 6}" y="${tm[1] - 10}" text-anchor="end" style="fill:var(--ink);font:600 13px Helvetica,Arial,sans-serif">message h, length 22.43</text>`;
+  g += `<text x="${ti[0] + 8}" y="${ti[1] + 4}" style="fill:var(--ink);font:600 13px Helvetica,Arial,sans-serif">intent h, length 74.97</text>`;
+  const um = pt(am, R), ui = pt(ai, R);
+  g += `<text x="${um[0] + 8}" y="${um[1] + 18}" style="fill:var(--s1);font:600 13px Helvetica,Arial,sans-serif">z = h / 22.43</text>`;
+  g += `<text x="${ui[0] - 10}" y="${ui[1] - 6}" text-anchor="end" style="fill:var(--s3);font:600 13px Helvetica,Arial,sans-serif">z = h / 74.97</text>`;
+  const a1 = pt(am, 34), a2 = pt(ai, 34);
+  g += `<path d="M${a1} A34 34 0 0 0 ${a2}" style="fill:none;stroke:var(--acc)" stroke-width="2"/><text x="${pt((am + ai) / 2, 46)[0]}" y="${pt((am + ai) / 2, 46)[1] + 4}" style="fill:var(--acc2);font:600 13px Helvetica,Arial,sans-serif">49°</text>`;
+  svgL.innerHTML = g;
+
+  const mini = (deg, val, lab) => {
+    const c = [60, 60], r = 44, p = d => [c[0] + Math.cos(d * Math.PI / 180) * r, c[1] - Math.sin(d * Math.PI / 180) * r];
+    const a = p(10), b = p(10 + deg);
+    const ar = (q, col) => `<line x1="${c[0]}" y1="${c[1]}" x2="${q[0]}" y2="${q[1]}" style="stroke:${col}" stroke-width="4" stroke-linecap="round"/><circle cx="${q[0]}" cy="${q[1]}" r="4.5" style="fill:${col}"/>`;
+    return `<div><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="44" style="fill:none;stroke:var(--rule)" stroke-dasharray="3 4"/>${ar(b, 'var(--s3)')}${ar(a, 'var(--s1)')}</svg><b>${val}</b>${lab}</div>`;
+  };
+  $('cos3').innerHTML = mini(4, '1', 'same direction') + mini(90, '0', 'at a right angle') + mini(178, '−1', 'opposite');
+  const T = G.dot_terms;
+  $('doteq').innerHTML = `cos = z<sub>msg</sub> · z<sub>intent</sub> = ${T.map(([a, b]) => `(${a.toFixed(3)} × ${b.toFixed(3)})`).join(' + ')} + … <span style="color:var(--mute)">(256 terms)</span> = <b>${G.cos_truth.toFixed(3)}</b>`;
+
+  // one row, many scales
+  const A = G.all, cosv = A.map(r => r[1]), ti2 = A.findIndex(r => r[0] === G.truth_name);
+  function mkChart(el, lo, hi) {
+    const box = $(el);
+    box.innerHTML = A.map((r, i) => `<div class="col${i === ti2 ? ' win' : ''}" title="${esc(r[0])}"><span></span></div>`).join('') + (lo < 0 ? '<div class="zero"></div>' : '') + `<div class="lab" style="top:4px"></div><div class="tag"></div>`;
+    const cols = [...box.querySelectorAll('.col span')], zero = box.querySelector('.zero'), tag = box.querySelector('.tag'), lab = box.querySelector('.lab');
+    const H = () => box.clientHeight - 6;
+    return (vals, fmtTop) => {
+      const h = H(), y = v => (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * h;
+      const y0 = y(Math.max(lo, 0));
+      vals.forEach((v, i) => { const yv = y(v); cols[i].style.top = Math.min(yv, y0) + 'px'; cols[i].style.height = Math.max(1, Math.abs(y0 - yv)) + 'px'; });
+      if (zero) zero.style.top = (6 + y0) + 'px';
+      tag.textContent = fmtTop(vals[ti2]); tag.style.left = '34px'; tag.style.top = Math.max(2, y(vals[ti2]) - 4) + 'px';
+      lab.textContent = '';
+    };
+  }
+  const upC = mkChart('rc', -0.5, 0.7), upL = mkChart('rl', -15, 22), upP = mkChart('rp', 0, 1);
+  const probs = s => { const z = cosv.map(c => Math.exp(s * c)), t = z.reduce((a, b) => a + b, 0); return z.map(v => v / t); };
+  let cur = 10;
+  const ceSvg = $('cesvg');
+  function drawCE(p) {
+    const W = 420, Hh = 260, m = {l: 40, r: 14, t: 12, b: 34}, X = q => m.l + q * (W - m.l - m.r), Y = L => Hh - m.b - L / 5 * (Hh - m.t - m.b);
+    let d = ''; for (let i = 0; i <= 200; i++) { const q = 0.007 + i / 200 * 0.993; d += (i ? 'L' : 'M') + X(q).toFixed(1) + ',' + Y(Math.min(5, -Math.log(q))).toFixed(1); }
+    let g2 = `<g>${[0, 1, 2, 3, 4, 5].map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" style="stroke:var(--rule)" stroke-dasharray="2 4"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join('')}`;
+    g2 += [0, .25, .5, .75, 1].map(v => `<text x="${X(v)}" y="${Hh - m.b + 18}" text-anchor="middle">${v}</text>`).join('') + `<text x="${(W) / 2}" y="${Hh - 4}" text-anchor="middle">p(correct)</text></g>`;
+    g2 += `<path d="${d}" style="fill:none;stroke:var(--s1)" stroke-width="2.5"/>`;
+    const L = -Math.log(p);
+    g2 += `<line x1="${X(p)}" x2="${X(p)}" y1="${Y(0)}" y2="${Y(Math.min(5, L))}" style="stroke:var(--acc)" stroke-dasharray="4 4"/><circle cx="${X(p)}" cy="${Y(Math.min(5, L))}" r="7" style="fill:var(--acc);stroke:var(--bg)" stroke-width="2"/>`;
+    g2 += `<text x="${Math.min(X(p) + 12, W - 150)}" y="${Y(Math.min(5, L)) - 10}" style="fill:var(--ink);font:600 13px Helvetica,Arial,sans-serif">s = ${cur.toFixed(cur < 10 ? 1 : 0)}: p = ${(p * 100).toFixed(1)}%, loss ${L.toFixed(2)}</text>`;
+    ceSvg.innerHTML = g2;
+  }
+  function setScale(s) {
+    cur = s;
+    const P = probs(s), p = P[ti2];
+    upC(cosv, v => 'correct intent: ' + v.toFixed(3));
+    upL(cosv.map(c => s * c), v => 'correct: ' + v.toFixed(2));
+    upP(P, v => 'correct: ' + (v * 100).toFixed(1) + '%');
+    const sec = P[ti2 === 0 ? 1 : 0];
+    $('rread').innerHTML = `<div><b>${s.toFixed(s < 10 ? 1 : 0)}</b>scale s</div><div><b>${(p * 100).toFixed(1)}%</b>p(correct)</div><div><b>${(sec * 100).toFixed(1)}%</b>runner-up</div><div><b>${(-Math.log(p)).toFixed(2)}</b>loss, −log p</div>`;
+    $('ceeq').innerHTML = `loss = −log(${p.toFixed(3)}) = <b>${(-Math.log(p)).toFixed(2)}</b> &nbsp;<span style="color:var(--mute)">at s = ${s.toFixed(s < 10 ? 1 : 0)}</span>`;
+    document.querySelectorAll('.sbtns button[data-s]').forEach(b => b.classList.toggle('on', +b.dataset.s === s));
+    document.querySelectorAll('#cetab tr').forEach(r => r.classList.toggle('cur', +r.dataset.s === s));
+    $('sfv').textContent = s.toFixed(s < 10 ? 1 : 0);
+    drawCE(p);
+    drawBudget(s, p, sec);
+  }
+  {
+    const s0 = 10, rows = A.map(r => ({n: r[0], z: s0 * r[1], e: Math.exp(s0 * r[1])}));
+    const tot = rows.reduce((a, r) => a + r.e, 0), top = rows.slice(0, 5), rest = rows.slice(5);
+    const restE = rest.reduce((a, r) => a + r.e, 0), maxZ = top[0].z, maxE = Math.max(top[0].e, restE), maxP = maxE / tot;
+    const num = v => Math.round(v).toLocaleString('en-US');
+    const cell = (txt, w, cls = '') => `<span class="smc ${cls}"><span class="smt"><span style="width:${w.toFixed(1)}%"></span></span><b>${txt}</b></span>`;
+    let h = '<span class="smh">intent</span><span class="smh">1 · score z = s × cosine</span><span class="smh">2 · e<sup>z</sup></span><span class="smh">3 · share = e<sup>z</sup> ÷ total</span>';
+    top.forEach((r, i) => { h += `<span class="smn${i === 0 ? ' win' : ''}">${nm(r.n.replaceAll('_', ' '))}</span>` + cell(r.z.toFixed(2), r.z / maxZ * 100, i === 0 ? 'win' : '') + cell(num(r.e), r.e / maxE * 100, i === 0 ? 'win' : '') + cell((r.e / tot * 100).toFixed(1) + '%', r.e / tot / maxP * 100, i === 0 ? 'win' : ''); });
+    h += `<span class="smn dim">the other ${rest.length} intents, combined</span><span class="smc dim"><b>…</b></span>` + cell(num(restE), restE / maxE * 100) + cell((restE / tot * 100).toFixed(1) + '%', restE / tot / maxP * 100);
+    h += `<span class="smn tot">total of all 77</span><span class="smc tot"></span><span class="smc tot"><b>${num(tot)}</b></span><span class="smc tot"><b>100%</b></span>`;
+    $('smx').innerHTML = h;
+    $('smnote').innerHTML = `Follow the top row across: the correct intent's score is <b>${top[0].z.toFixed(2)}</b>, e<sup>${top[0].z.toFixed(2)}</sup> = <b>${num(top[0].e)}</b>, and ${num(top[0].e)} ÷ ${num(tot)} = <b>${(top[0].e / tot * 100).toFixed(1)}%</b>. The top two scores differ by only ${(top[0].z - top[1].z).toFixed(2)}, yet after the exponential the winner carries ${(top[0].e / top[1].e).toFixed(1)} times the weight of the runner-up.`;
+  }
+  const ruIdx = ti2 === 0 ? 1 : 0, nmA = A.map(r => nm(r[0].replaceAll('_', ' ')));
+  function drawBudget(s, p, sec) {
+    const other = Math.max(0, 1 - p - sec), pc = v => (v * 100).toFixed(1) + '%', L = -Math.log(p);
+    $('budget').innerHTML = `<p class="note" style="margin:0">at s = ${s.toFixed(s < 10 ? 1 : 0)}</p><div class="bbar"><span class="bs c" style="width:${p * 100}%"></span><span class="bs r" style="width:${sec * 100}%"></span><span class="bs o" style="width:${other * 100}%"></span></div>`
+      + `<div class="bl"><i class="dot c"></i><span><b>p(correct) = ${pc(p)}</b>: ${nmA[ti2]}</span></div>`
+      + `<div class="bl"><i class="dot r"></i><span><b>runner-up = ${pc(sec)}</b>: ${nmA[ruIdx]}</span></div>`
+      + `<div class="bl"><i class="dot o"></i><span><b>the other ${A.length - 2} intents = ${pc(other)}</b></span></div>`
+      + `<div class="lossline">loss = −log(${p.toFixed(3)}) = <b>${L.toFixed(2)}</b></div>`;
+  }
+  $('cetab').innerHTML = [1, 3, 10, 30].map(s => { const p = probs(s)[ti2]; return `<tr data-s="${s}"><td>${s}</td><td>${(p * 100).toFixed(1)}%</td><td>${(-Math.log(p)).toFixed(2)}</td></tr>`; }).join('');
+  document.querySelectorAll('.sbtns button[data-s]').forEach(b => b.addEventListener('click', () => setScale(+b.dataset.s)));
+  let raf = null;
+  const playScale = () => {
+    if (raf) cancelAnimationFrame(raf);
+    if (reduce) { setScale(30); return; }
+    let t0 = null;
+    const go = t => { t0 ??= t; const k = Math.min(1, (t - t0) / 4000); setScale(+(10 ** (k * Math.log10(30))).toFixed(2)); if (k < 1) raf = requestAnimationFrame(go); else raf = null; };
+    raf = requestAnimationFrame(go);
+  };
+  $('splay').addEventListener('click', playScale);
+  $('splay2').addEventListener('click', playScale);
+  {
+    const sf = $('sfloat'), top = $('sbtn'), end = $('batchh');
+    const upd = () => { const a = top.getBoundingClientRect(), b = end.getBoundingClientRect(); sf.classList.toggle('show', a.bottom < 0 && b.top > 0); };
+    addEventListener('scroll', upd, {passive: true}); addEventListener('resize', upd); upd();
+  }
+  const roRow = new ResizeObserver(() => setScale(cur)); roRow.observe($('rc'));
+  setScale(10);
+}
+
+/* ---------- cosine section: wave, perfect model, two wrong intents ---------- */
+{
+  const ang = []; for (let a = 0; a <= 360; a += 5) ang.push(a);
+  line('c0', [{x: ang, y: ang.map(a => Math.cos(a * Math.PI / 180)), c: '--s1', name: 'cos θ', label: ''}],
+    {ymin: -1.15, ymax: 1.15, yt: [-1, 0, 1], xt: [0, 90, 180, 270, 360], xl: 'angle θ between the arrows (degrees)', xn: 'θ =', tf: v => v.toFixed(3), r: 16, h: 220,
+     marks: [{x: 0, t: '+1 same way'}, {x: 90, t: '0 right angle', dy: 0}, {x: 180, t: '−1 opposite'}]});
+
+  const cell = (v, win) => `<span class="${win ? 'win' : ''}">${v}</span>`;
+  const strip = (first, rest, n) => `<div class="ar">${cell(first, true)}${cell(rest)}${cell(rest)}${cell(rest)}<span class="dots">… ${n - 5} more …</span>${cell(rest)}</div>`;
+  function perfect(el, s) {
+    const ep = Math.exp(s), en = Math.exp(-s), tot = ep + 63 * en;
+    const f = v => v >= 10 ? v.toFixed(2) : v >= 0.1 ? v.toFixed(3) : v.toFixed(4);
+    $(el).innerHTML = [
+      ['cosine', 'right intent first, then the 63 wrong ones', strip('+1', '−1', 64)],
+      [`× s (s = ${s})`, 'scores', strip('+' + s, '−' + s, 64)],
+      ['exp( )', `e<sup>${s}</sup> = ${f(ep)}, e<sup>−${s}</sup> = ${f(en)} · total = ${f(ep)} + 63 × ${f(en)} = ${f(tot)}`, strip(f(ep), f(en), 64)],
+      ['softmax', `each value divided by the total ${f(tot)}`, strip((ep / tot * 100).toFixed(1) + '%', (en / tot * 100).toFixed(2) + '%', 64)]
+    ].map(([h, sub, body]) => `<div class="arow"><div class="ah">${h}<small>${sub}</small></div>${body}</div>`).join('');
+  }
+  perfect('perfect1', 1); perfect('perfect3', 3);
+  const pr = s => { const ep = Math.exp(s), en = Math.exp(-s), t = ep + 63 * en; return [ep / t, en / t]; };
+  const [a1, b1] = pr(1), [a3, b3] = pr(3);
+  $('cmp13').innerHTML = `<p class="ct" style="margin-top:14px">Figure 12. Probability of the right intent vs one wrong intent</p><p class="cs">Bar length: softmax probability for a perfect model, at s = 1 and s = 3.</p>` + [
+    ['s = 1, right', a1, true], ['s = 1, each wrong', b1], ['s = 3, right', a3, true], ['s = 3, each wrong', b3]
+  ].map(([t, v, w]) => `<div class="bar${w ? ' hot' : ''}"><span>${t}</span><span class="tr"><span class="br" style="width:${(v * 100).toFixed(1)}%"></span></span><span class="v">${(v * 100).toFixed(v < 0.01 ? 2 : 1)}%</span></div>`).join('');
+
+  // two wrong intents from the real message
+  const A = G.all, conf = A.find(r => r[0] !== G.truth_name);
+  const unrel = A.reduce((b, r) => Math.abs(r[1]) < Math.abs(b[1]) ? r : b, A[A.length - 1]);
+  $('twomsg').textContent = '"' + G.msg.text + '"';
+  const pAt = (s, nm2) => { const z = A.map(r => Math.exp(s * r[1])), t = z.reduce((x, y) => x + y, 0); return z[A.findIndex(r => r[0] === nm2)] / t; };
+  $('twowrong').innerHTML = [[conf, 'confusing, but wrong'], [unrel, 'unrelated, also wrong']].map(([r, lab]) =>
+    `<div class="wcard"><div class="note">${lab}</div><b>${esc(r[0].replaceAll('_', ' '))}</b><div class="vec">cosine = ${r[1].toFixed(3)}</div></div>`).join('');
+  const rows = [1, 10].map(s => {
+    const pc = pAt(s, conf[0]), pu = pAt(s, unrel[0]);
+    return {s, pc, pu, ec: Math.exp(s * conf[1]), eu: Math.exp(s * unrel[1])};
+  });
+  $('push').innerHTML = rows.map(r => {
+    const mx = Math.max(r.pc, r.pu);
+    return `<div class="pushblk"><p class="ct">At s = ${r.s}</p><p class="cs">points: e<sup>${r.s}×${conf[1].toFixed(3)}</sup> = ${r.ec.toFixed(2)} vs e<sup>${r.s}×${unrel[1].toFixed(3)}</sup> = ${r.eu.toFixed(2)} · ratio <b style="color:var(--acc2)">${(r.pc / r.pu).toFixed(r.pc / r.pu < 10 ? 2 : 0)}×</b></p>` +
+      [[conf[0], r.pc], [unrel[0], r.pu]].map(([n, v]) => `<div class="bar"><span>${esc(n.replaceAll('_', ' '))}<small>push on this wrong intent</small></span><span class="tr"><span class="br" style="width:${Math.max(0.6, v / mx * 100).toFixed(1)}%"></span></span><span class="v">${(v * 100).toFixed(v < 0.001 ? 3 : 2)}%</span></div>`).join('') + `</div>`;
+  }).join('') + `<p class="note">The number is the softmax probability, which is the size of the push. Bar length is relative to the larger push at that scale.</p>`;
+
+  const top5 = D.sweep.filter(r => [1, 3, 10, 30, 100].includes(r.s));
+  $('b0').innerHTML = top5.map(r => `<div class="bar${r.s === 10 ? ' hot' : ''}"><span>s = ${r.s}</span><span class="tr"><span class="br" style="width:${(r.top5 * 100).toFixed(1)}%"></span></span><span class="v">${(r.top5 * 100).toFixed(0)}%</span></div>`).join('');
+}
+
+/* ---------- constant section: extra figures ---------- */
+{
+  line('c3b', [
+    {x: ep(20), y: D.curves['fixed 10'], c: '--s1', label: 's = 10', dy: -9},
+    {x: ep(20), y: D.curves['fixed 5'], c: '--s3', label: 's = 5', dy: 2},
+    {x: ep(20), y: D.curves['fixed 100'], c: '--s2', label: 's = 100', dy: 14}
+  ], {...acc, xt: [1, 5, 10, 15, 20], xl: 'epoch', xn: 'epoch', r: 64});
+  line('c4b', [{x: SW.map(r => r.s), y: SW.map(r => r.top5), c: '--s2', dots: true, name: 'push on 5 hardest', label: ''}],
+    {logx: true, xmin: 0.8, xmax: 380, ymin: 0, ymax: 1, yt: [0, .25, .5, .75, 1], yf: v => Math.round(v * 100) + '%', xt: [1, 3, 10, 30, 100, 300], xl: 'scale s (log)', xn: 's =', tf: pct, r: 20});
+  const fs = []; for (let s = 0.5; s <= 10.001; s += 0.25) fs.push(+s.toFixed(2));
+  line('c5b', [64, 1024, 32768].map((B, i) => ({x: fs, y: fs.map(s => Math.log(1 + (B - 1) * Math.exp(-2 * s))), c: ['--s1', '--s3', '--s2'][i], label: 'B = ' + B.toLocaleString('en-US'), dy: [-34, -18, -2][i], name: 'batch ' + B})),
+    {ymin: 0, ymax: 9, yt: [0, 2, 4, 6, 8], xt: [1, 2, 4, 6, 8, 10], xl: 'scale s', xn: 's =', tf: v => v.toFixed(3), r: 96});
+}
+
+/* copy buttons */
+document.querySelectorAll('.cp').forEach(b => b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(b.nextElementSibling.textContent); b.textContent = 'Copied'; } catch { b.textContent = 'Select and copy'; }
+  setTimeout(() => b.textContent = 'Copy', 1600);
+}));
+}
+</script>
+<script>
+/* highlight the chapter that is on screen */
+(function () {
+  const nav = document.querySelector('nav.scroll'); if (!nav) return;
+  const links = [...nav.querySelectorAll('a')];
+  const targets = links.map(a => document.querySelector(a.getAttribute('href')));
+  let last = -1;
+  function update() {
+    const y = innerHeight * 0.3; let k = 0;
+    targets.forEach((el, i) => { if (el && el.getBoundingClientRect().top <= y) k = i; });
+    if (k === last) return; last = k;
+    links.forEach((a, i) => { a.classList.toggle('on', i === k); i === k ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); });
+    if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = links[k].offsetLeft - nav.clientWidth / 2 + links[k].offsetWidth / 2;
+  }
+  addEventListener('scroll', update, {passive: true}); addEventListener('resize', () => { last = -1; update(); }); update();
+})();
+</script>
+</body>
+</html>

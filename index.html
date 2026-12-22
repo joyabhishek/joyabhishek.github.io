@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abhishek · AI Engineer building agents for scientists</title>
+<meta name="description" content="Abhishek: AI Engineer at Eli Lilly building AI agents for scientists. About me, and beginner-friendly write-ups of the machine learning experiments I run.">
+<link rel="icon" href="avatar.jpg">
+<style>
+/* Same calm look as the blog posts: white page, one narrow column, Helvetica, pastel accents. */
+:root{--bg:#fff;--ink:#222;--mute:#666;--soft:#8a8f98;--rule:#ececf0;--panel:#f7f8fb;--link:#4183C4;
+--acc:#ee8e3b;--acc2:#b9611a;--pb:#dbe8f8;--pp:#e4e1fa;--pg:#dff3e2;--py:#fbf0c9;--po:#fde3c8;
+--sans:"Helvetica Neue",Helvetica,Arial,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.62 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+.container{max-width:760px;margin:0 auto;padding:0 20px}
+
+header.top{padding:44px 0 8px}
+.id{display:flex;gap:20px;align-items:center}
+.id img{width:84px;height:84px;border-radius:18px;object-fit:cover;flex:none}
+.id h1{font:400 34px/1.1 var(--sans);margin:0 0 6px}
+.id p{margin:0;color:var(--mute);font-size:17px;line-height:1.45}
+.social{display:flex;flex-wrap:wrap;gap:6px 18px;margin:18px 0 0;font-size:15px}
+
+nav.bar{position:sticky;top:0;z-index:10;background:var(--bg);display:flex;gap:22px;margin:22px 0 0;padding:12px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);font-size:15px}
+nav.bar a{color:var(--soft);padding:2px 0;border-bottom:2px solid transparent}
+nav.bar a:hover{color:var(--ink);text-decoration:none}
+nav.bar a.on{color:var(--ink);font-weight:700;border-bottom-color:var(--acc)}
+
+section{margin:0 0 3.2rem}
+section:first-of-type{margin-top:2.6rem}
+.label{font:700 12px var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--soft);margin:0 0 .6em}
+h2{font:700 26px/1.25 var(--sans);margin:0 0 .6em}
+p{margin:0 0 1em}
+.pull{border-left:4px solid var(--acc);padding:2px 0 2px 18px;margin:1.2em 0;font-size:20px;line-height:1.45}
+
+ul.plain{margin:0 0 1em;padding-left:1.3em}ul.plain li{margin:.2em 0}
+.tl{display:grid;gap:22px}
+.job{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:6px 22px;padding-top:18px;border-top:1px solid var(--rule)}
+.job:first-child{border-top:0;padding-top:0}
+.when{font-size:14.5px;color:var(--soft);padding-top:3px}
+.job h3{font:700 17.5px/1.35 var(--sans);margin:0 0 .35em}
+.job p{margin:0;color:var(--mute);font-size:16px;line-height:1.55}
+@media(max-width:620px){.job{grid-template-columns:1fr}}
+/* blog cards */
+.posts{display:grid;gap:16px}
+.card{display:block;background:var(--panel);border:1px solid var(--rule);border-radius:16px;padding:20px 22px;color:var(--ink);transition:transform .12s,box-shadow .12s}
+.card:hover{text-decoration:none;transform:translateY(-2px);box-shadow:0 6px 18px rgba(30,40,70,.08)}
+.card h3{font:700 20px/1.3 var(--sans);margin:0 0 6px}
+.card p{margin:0 0 12px;color:var(--mute);font-size:16px;line-height:1.5}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tag{font:600 12.5px var(--sans);padding:2px 10px;border-radius:999px;color:#2b2b3a}
+.t1{background:var(--pb)}.t2{background:var(--pp)}.t3{background:var(--pg)}.t4{background:var(--py)}.t5{background:var(--po)}
+.more{font-size:15px;color:var(--soft);margin-top:14px}
+
+/* link list */
+.links{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.links a{display:flex;justify-content:space-between;gap:14px;align-items:baseline;border:1px solid var(--rule);border-radius:12px;padding:12px 16px;color:var(--ink)}
+.links a:hover{background:var(--panel);text-decoration:none}
+.links span{color:var(--soft);font-size:15px;text-align:right}
+
+footer{border-top:1px solid var(--rule);padding:22px 0 40px;color:var(--soft);font-size:14px}
+@media(max-width:560px){.id{align-items:flex-start}.id h1{font-size:28px}.links span{display:none}}
+</style>
+</head>
+<body>
+<div class="container">
+
+<header class="top">
+  <div class="id">
+    <img src="avatar.jpg" alt="Abhishek" width="84" height="84">
+    <div>
+      <h1>Abhishek</h1>
+      <p>AI Engineer building AI agents for scientists at Eli Lilly. MBA, IIM Ahmedabad '24. Ex-VMware.</p>
+    </div>
+  </div>
+  <div class="social">
+    <a href="https://www.linkedin.com/in/-abhisheksen/" target="_blank" rel="noopener">LinkedIn</a>
+    <a href="https://x.com/joyabhii" target="_blank" rel="noopener">X (Twitter)</a>
+    <a href="https://github.com/joyabhishek" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</header>
+
+<nav class="bar" aria-label="Sections">
+  <a href="#about">About</a><a href="#experience">Experience</a><a href="#blog">Blog</a><a href="#code">Code</a>
+</nav>
+
+<section id="about">
+  <p class="label">About</p>
+  <h2>I build AI agents that help scientists move faster</h2>
+  <p>I build AI agents that help scientists and operators move faster, and the teams that ship them.</p>
+  <p>At Eli Lilly, I work with teams across finance, HR, drug discovery, clinical and manufacturing to turn AI ideas into tools people use. A few things we've shipped:</p>
+  <ul class="plain">
+    <li>An HR assistant used across Lilly, with access rules by region and role.</li>
+    <li>An evaluation set for life-sciences literature that we use to benchmark Lilly-hosted and off-the-shelf models.</li>
+  </ul>
+  <p>Now I'm exploring agents that read antibody patents and map potency and expression data to sequences.</p>
+  <p>I took an unusual route here: nearly six years of file-systems engineering at VMware, with two published papers on using AI to self-heal software and assist customers, then an MBA at IIM Ahmedabad.</p>
+  <p class="pull">Happy to talk with anyone building AI for science.</p>
+  <p>Outside work, I learn machine learning by building small things from scratch and measuring what happens, including the parts that don't work. The blog below is where I write those experiments up as adventures for beginners.</p>
+</section>
+
+<section id="experience">
+  <p class="label">Experience</p>
+  <h2>Where I've worked and studied</h2>
+  <div class="tl">
+    <div class="job">
+      <div class="when">Apr 2024 – Present</div>
+      <div><h3>Senior Consultant (AI Engineer), Eli Lilly and Company</h3>
+      <p>Built an evaluation set for life-sciences literature (images and tables) and used it to benchmark Lilly-hosted and off-the-shelf models. Designed a deep-research agent platform in reusable layers, comparing loop and graph-based orchestration, with subagents for long runs and quality and cost controls. Led delivery of AI product MVPs with business and technology teams, and helped recruit and grow the AI group. Wrote engineering principles and a career framework for the data engineering group.</p></div>
+    </div>
+    <div class="job">
+      <div class="when">2017 – 2023</div>
+      <div><h3>Member of Technical Staff (1, 2, then 3), VMware</h3>
+      <p>Nearly six years in the vSphere file-systems team. Published a paper on auto-detection, prediction and self-healing of vSphere issues with AI, and another on vAssist, a personalized AI assistant for customers. Built the VOMA metadata-analyzer tool, test frameworks for the Affinity Manager and the online disk-conversion API, and contributed to the open-source LIOTA project, where a proposed algorithm cut network traffic by 61%.</p></div>
+    </div>
+    <div class="job">
+      <div class="when">2023 – 2024</div>
+      <div><h3>MBA (PGPX), Indian Institute of Management Ahmedabad</h3>
+      <p>The one-year full-time programme. Top 6 national finalist (of 450+ teams) in the HaritVitt sustainable-finance case competition, and top 10 national finalist in InnoFin.</p></div>
+    </div>
+    <div class="job">
+      <div class="when">2021 – 2022</div>
+      <div><h3>PG Diploma in AI &amp; Machine Learning, University of Hyderabad</h3>
+      <p>Thesis: predicting the health of lithium-ion batteries with machine learning.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="blog">
+  <p class="label">Blog</p>
+  <h2>What I've written</h2>
+  <div class="posts">
+    <a class="card" href="blog/guardrail/">
+      <h3>My banking bot was 93% sure about the weather</h3>
+      <p>Teaching a small model to say "I don't know": why softmax probabilities mislead, how AUROC compares signals, and how to choose a threshold.</p>
+      <div class="tags"><span class="tag t1">Out-of-scope detection</span><span class="tag t3">AUROC</span><span class="tag t4">Threshold</span></div>
+    </a>
+    <a class="card" href="blog/logit-scale/">
+      <h3>The number before the softmax decided whether my model learned</h3>
+      <p>Four attempts to set one tiny number, the logit scale: a dead end or two, and a false victory on the way to 82.8% accuracy.</p>
+      <div class="tags"><span class="tag t2">Contrastive learning</span><span class="tag t5">Logit scale</span><span class="tag t1">Training</span></div>
+    </a>
+  </div>
+  <p class="more">More posts will appear here as I write them.</p>
+</section>
+
+<section id="code">
+  <p class="label">Code</p>
+  <h2>Run it yourself</h2>
+  <ul class="links">
+    <li><a href="https://github.com/joyabhishek/clm-system1-reproduction" target="_blank" rel="noopener">CLM System 1 reproduction <span>scripts for the posts above</span></a></li>
+    <li><a href="https://github.com/Contrastive-LM/CLM" target="_blank" rel="noopener">Contrastive-LM/CLM <span>the project that inspired the series</span></a></li>
+  </ul>
+</section>
+
+<footer>© Abhishek · Built by hand, in the same style as the posts.</footer>
+</div>
+
+<script>
+// Highlight the section you are reading in the top bar.
+(() => {
+  const links = [...document.querySelectorAll('nav.bar a')];
+  const secs = links.map(a => document.querySelector(a.getAttribute('href')));
+  const mark = () => {
+    let cur = secs[0];
+    for (const s of secs) if (s.getBoundingClientRect().top <= innerHeight * 0.35) cur = s;
+    links.forEach((a, i) => a.classList.toggle('on', secs[i] === cur));
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
+})();
+</script>
+</body>
+</html>
